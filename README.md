@@ -54,6 +54,6 @@ The Windows x64 player is generated under `Build/ImpostorVerification/`.
 
 </details>
 
-## Credits and license
+## Credits
 
-Based on [Abdns/ImpostorSystem_Unity](https://github.com/Abdns/ImpostorSystem_Unity), starting from commit `6dc0089`. Its README declares MIT, but that revision does not contain the `LICENSE` file it references. The applicable license notice and redistribution terms still need to be confirmed.
+Based on [Abdns/ImpostorSystem_Unity](https://github.com/Abdns/ImpostorSystem_Unity), starting from commit `6dc0089`.

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="224" viewBox="0 0 1080 224" role="img" aria-labelledby="title desc">
+  <title id="title">From static mesh to impostor prefab</title>
+  <desc id="desc">Bake multiple views of a static mesh into atlases, then use a camera-facing prefab at the last level of detail.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#101a2b"/>
+      <stop offset="1" stop-color="#152e49"/>
+    </linearGradient>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
+      <path d="M18 0H0v18" fill="none" stroke="#b0d6fd" stroke-opacity=".13"/>
+    </pattern>
+    <pattern id="atlas" width="15" height="15" patternUnits="userSpaceOnUse" x="433" y="101">
+      <path d="M1 1h13v13H1z" fill="#294c6a"/>
+      <path d="M5 4h5v4H8v3H7V8H5z" fill="#81c7f5"/>
+    </pattern>
+  </defs>
+  <rect x=".5" y=".5" width="1079" height="223" rx="18" fill="url(#bg)" stroke="#355473"/>
+  <rect x="1" y="1" width="1078" height="222" rx="18" fill="url(#grid)"/>
+  <g font-family="system-ui, 'Segoe UI', sans-serif">
+    <text x="36" y="42" fill="#b2ceeb" font-size="14" font-weight="700" letter-spacing="2.4">THE BAKE FLOW</text>
+    <g fill="#111e30" stroke="#3e5d7e">
+      <rect x="36" y="62" width="312" height="132" rx="12"/>
+      <rect x="384" y="62" width="312" height="132" rx="12"/>
+      <rect x="732" y="62" width="312" height="132" rx="12"/>
+    </g>
+    <g fill="#1a314b">
+      <rect x="52" y="82" width="96" height="92" rx="8"/>
+      <rect x="400" y="82" width="96" height="92" rx="8"/>
+      <rect x="748" y="82" width="96" height="92" rx="8"/>
+    </g>
+    <g stroke="#93d2f8" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M71 150l29-12 29 12-29 12z M100 138v24 M71 150v5l29 12 29-12v-5"/>
+      <path d="M97 138v-23h6v23 M83 106l17-9 17 9-17 9z M83 106v8l17 9 17-9v-8 M100 115v8"/>
+      <path d="M357 128h18m-6-6 6 6-6 6 M705 128h18m-6-6 6 6-6 6"/>
+    </g>
+    <rect x="425" y="97" width="54" height="62" rx="4" fill="#111e30" stroke="#50799a"/>
+    <rect x="417" y="103" width="54" height="62" rx="4" fill="#294c6a" stroke="#93d2f8"/>
+    <svg x="420" y="106" width="48" height="56" viewBox="433 101 45 45" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="433" y="101" width="45" height="45" fill="url(#atlas)"/>
+    </svg>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <path d="M790 151l36 8v-58l-36 8z" fill="#284969" stroke="#93d2f8" stroke-width="2"/>
+      <path d="M799 121l15-3v8l-5 1v15l5 1v4l-15-3v-4l5 1v-14l-5 1z" fill="#a7defc"/>
+      <path d="M761 122h13v11h-13z M774 126l8-4v11l-8-4" fill="none" stroke="#a7defc" stroke-width="2"/>
+    </g>
+    <g fill="#96d9fc" font-size="12" font-weight="700" letter-spacing="1.55">
+      <text x="164" y="106">01 / SOURCE</text>
+      <text x="512" y="106">02 / CAPTURE</text>
+      <text x="860" y="106">03 / RUNTIME</text>
+    </g>
+    <g fill="#f0f7ff" font-size="20" font-weight="700">
+      <text x="164" y="135">Static mesh</text>
+      <text x="512" y="135">Octahedral bake</text>
+      <text x="860" y="135">Impostor prefab</text>
+    </g>
+    <g fill="#b2ceeb" font-size="14">
+      <text x="164" y="160">Original geometry</text>
+      <text x="512" y="160">Color, normals and depth</text>
+      <text x="860" y="160">Camera-facing last LOD</text>
+    </g>
+  </g>
+</svg>
