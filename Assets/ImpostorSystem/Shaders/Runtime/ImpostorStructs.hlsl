@@ -6,9 +6,7 @@ struct ImpostorConfig
     float frames;
     float size;
     float3 offset;
-    float borderClamp;
     float parallax;
-    float textureBias;
     float depthSize;
 
     float alphaClip;
@@ -45,6 +43,8 @@ struct ImpostorOutput
     half3 Emission;
     half3 WorldNormal;
     half Alpha;
+    half3 UnlitAlbedo;
+    half UnlitFraction;
 };
 
 #endif

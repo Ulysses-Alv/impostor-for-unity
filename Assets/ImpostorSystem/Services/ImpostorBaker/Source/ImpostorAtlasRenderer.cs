@@ -1,184 +1,248 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
-using ImpostorPlugin.Utils;
 
 namespace ImpostorPlugin
 {
-    /// <summary>
-    /// Responsible for rendering impostor atlases.
-    /// Renders G-Buffer for each snapshot and assembles results into atlases.
-    /// </summary>
-    public class ImpostorAtlasRenderer
+    internal sealed class BakedAtlases : IDisposable
     {
-        private readonly Renderer[] _renderers;
-        private readonly Mesh[] _meshes;
-        private readonly Material[][] _materials;
-        private readonly Material _bakerMaterial;
+        internal RenderTexture Albedo { get; private set; }
+        internal RenderTexture NormalDepth { get; private set; }
+        internal RenderTexture LightingMask { get; private set; }
+        internal ImpostorLighting Lighting { get; }
 
-        // Render buffers (initialized per bake session)
-        private CommandBuffer _cmd;
-        private ImpostorTextureProcessor _textureProcessor;
-        private RenderTexture[] _gBuffer;
-        private RenderTexture[] _outBuffer;
-
-        /// <summary>
-        /// Creates a new atlas renderer with the specified rendering resources.
-        /// </summary>
-        public ImpostorAtlasRenderer(Material bakerMaterial, Renderer[] renderers, Mesh[] meshes, Material[][] materials)
+        internal BakedAtlases(int size, ImpostorLighting lighting)
         {
-            _bakerMaterial = bakerMaterial;
-            _renderers = renderers;
-            _meshes = meshes;
-            _materials = materials;
-        }
-
-        /// <summary>
-        /// Bakes atlases (albedo and normal) from snapshot data.
-        /// </summary>
-        /// <param name="data">Impostor data containing snapshot information and resolution settings.</param>
-        /// <returns>Tuple containing albedo and normal atlas RenderTextures.</returns>
-        public (RenderTexture albedo, RenderTexture normal) BakeAtlases(ImpostorData data)
-        {
-            RenderTexture albedoAtlasRT = RenderTexture.GetTemporary(data.atlasResolution, data.atlasResolution, 0, GraphicsFormat.R8G8B8A8_SRGB);
-            RenderTexture normalAtlasRT = RenderTexture.GetTemporary(data.atlasResolution, data.atlasResolution, 0, GraphicsFormat.R32G32B32A32_SFloat);
-
-            RenderToAtlases(albedoAtlasRT, normalAtlasRT, data);
-
-            return (albedoAtlasRT, normalAtlasRT);
-        }
-
-        /// <summary>
-        /// Main rendering loop that processes all snapshots and fills atlas textures.
-        /// </summary>
-        private void RenderToAtlases(RenderTexture albedoAtlasRT, RenderTexture normalAtlasRT, ImpostorData data)
-        {
-            InitializeBuffers(data.frameResolution);
-
-            Shader.EnableKeyword("_RENDER_PASS_ENABLED");
-
-            RenderTargetIdentifier[] mrt = new RenderTargetIdentifier[4];
-            for (int i = 0; i < mrt.Length; i++)
+            Lighting = lighting;
+            try
             {
-                mrt[i] = _gBuffer[i];
+                Albedo = ImpostorAtlasRenderer.Allocate(size, ImpostorAtlasRenderer.ColorFormat);
+                NormalDepth = ImpostorAtlasRenderer.Allocate(size, ImpostorAtlasRenderer.DataFormat);
+                if (lighting == ImpostorLighting.Mixed)
+                    LightingMask = ImpostorAtlasRenderer.Allocate(size, ImpostorAtlasRenderer.MaskFormat);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Albedo != null) RenderTexture.ReleaseTemporary(Albedo);
+            if (NormalDepth != null) RenderTexture.ReleaseTemporary(NormalDepth);
+            if (LightingMask != null) RenderTexture.ReleaseTemporary(LightingMask);
+            Albedo = null;
+            NormalDepth = null;
+            LightingMask = null;
+        }
+    }
+
+    internal static class ImpostorAtlasRenderer
+    {
+        internal const GraphicsFormat ColorFormat = GraphicsFormat.R8G8B8A8_SRGB;
+        internal const GraphicsFormat DataFormat = GraphicsFormat.R8G8B8A8_UNorm;
+        internal const GraphicsFormat MaskFormat = GraphicsFormat.R8_UNorm;
+        private const string RenderPassKeyword = "_RENDER_PASS_ENABLED";
+        private const string PackedNormalsKeyword = "_GBUFFER_NORMALS_OCT";
+
+        internal static BakedAtlases Bake(ImpostorData data, IReadOnlyList<BakeMesh> meshes, Material baker,
+            Func<int, int, bool> isCancelled)
+        {
+            var oldTarget = RenderTexture.active;
+            bool oldSrgbWrite = GL.sRGBWrite;
+            bool renderPassEnabled = Shader.IsKeywordEnabled(RenderPassKeyword);
+            bool packedNormals = Shader.IsKeywordEnabled(PackedNormalsKeyword);
+            var buffers = new List<RenderTexture>();
+            BakedAtlases atlases = null;
+
+            RenderTexture Reserve(GraphicsFormat format, int depthBits = 0)
+            {
+                var texture = Allocate(data.FrameResolution, format, depthBits);
+                buffers.Add(texture);
+                return texture;
             }
 
-            RenderTexture diffuseRT = RenderTexture.GetTemporary(data.frameResolution, data.frameResolution, 0, GraphicsFormat.R8G8B8A8_SRGB);
-            RenderTexture normalsDepthRT = RenderTexture.GetTemporary(data.frameResolution, data.frameResolution, 0, GraphicsFormat.R32G32B32A32_SFloat);
-
-            for (int frameIndex = 0; frameIndex < data.snapshotsData.Length; frameIndex++)
+            try
             {
-                RenderFrame(data, frameIndex, mrt, diffuseRT, normalsDepthRT);
-                CopyFrameToAtlas(data, frameIndex, albedoAtlasRT, normalAtlasRT);
+                if (isCancelled?.Invoke(0, data.Snapshots.Length) == true)
+                    throw new OperationCanceledException();
 
-                Graphics.ExecuteCommandBuffer(_cmd);
-                _cmd.Clear();
+                var lighting = ClassifyLighting(meshes);
+                bool mixed = lighting == ImpostorLighting.Mixed;
+                atlases = new BakedAtlases(data.AtlasResolution, lighting);
+                Clear(atlases.Albedo);
+                Clear(atlases.NormalDepth);
+                if (mixed) Clear(atlases.LightingMask);
+
+                var gAlbedo = Reserve(ColorFormat);
+                var gMaterial = Reserve(DataFormat);
+                var gNormals = Reserve(GraphicsFormat.R8G8B8A8_SNorm);
+                var gLighting = Reserve(GraphicsFormat.R16G16B16A16_SFloat);
+                var gDepth = Reserve(GraphicsFormat.None, 24);
+                var packedColor = Reserve(ColorFormat);
+                var packedData = Reserve(DataFormat);
+                RenderTargetIdentifier[] targets = { gAlbedo, gMaterial, gNormals, gLighting };
+                baker.SetTexture("_CoverageMap", gLighting);
+                baker.SetTexture("_DepthMap", gDepth);
+                RenderTexture unlitCoverage = null;
+                RenderTexture packedMask = null;
+                RenderTargetBinding unlitTargets = default;
+                if (mixed)
+                {
+                    unlitCoverage = Reserve(GraphicsFormat.R16G16B16A16_SFloat);
+                    packedMask = Reserve(MaskFormat);
+                    baker.SetTexture("_UnlitCoverageMap", unlitCoverage);
+                    baker.EnableKeyword("_IMPOSTOR_BAKE_MIXED");
+
+                    // Only target 3 changes. The Unlit draws must see the depth and
+                    // retain the color/normal data written by the illuminated draws.
+                    const RenderBufferLoadAction load = RenderBufferLoadAction.Load;
+                    const RenderBufferStoreAction store = RenderBufferStoreAction.Store;
+                    unlitTargets = new RenderTargetBinding(
+                        new RenderTargetIdentifier[] { gAlbedo, gMaterial, gNormals, unlitCoverage },
+                        new[] { load, load, load, load }, new[] { store, store, store, store },
+                        gDepth, load, store);
+                }
+
+                // Use URP Lit's four color targets with signed, unpacked world-space normals.
+                Shader.DisableKeyword(RenderPassKeyword);
+                Shader.DisableKeyword(PackedNormalsKeyword);
+                using var commands = new CommandBuffer { name = "Impostor capture" };
+                int size = data.FrameResolution;
+                for (int index = 0; index < data.Snapshots.Length; index++)
+                {
+                    if (index > 0 && isCancelled?.Invoke(index, data.Snapshots.Length) == true)
+                        throw new OperationCanceledException();
+
+                    GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
+                    DrawFrame(commands, data, data.Snapshots[index], meshes, targets, gDepth, unlitCoverage, unlitTargets);
+                    baker.SetTexture("_MainTex", gAlbedo);
+                    Graphics.Blit(gAlbedo, packedColor, baker, 0);
+                    GL.sRGBWrite = false;
+                    baker.SetTexture("_MainTex", gNormals);
+                    Graphics.Blit(gNormals, packedData, baker, 1);
+
+                    int x = index % data.FramesCount * size;
+                    int y = index / data.FramesCount * size;
+                    Graphics.CopyTexture(packedColor, 0, 0, 0, 0, size, size, atlases.Albedo, 0, 0, x, y);
+                    Graphics.CopyTexture(packedData, 0, 0, 0, 0, size, size, atlases.NormalDepth, 0, 0, x, y);
+                    if (mixed)
+                    {
+                        Graphics.Blit(gNormals, packedMask, baker, 2);
+                        Graphics.CopyTexture(packedMask, 0, 0, 0, 0, size, size, atlases.LightingMask, 0, 0, x, y);
+                    }
+                }
+
+                return atlases;
+            }
+            catch
+            {
+                // The active render target must be restored before releasing temporary textures.
+                RenderTexture.active = oldTarget;
+                atlases?.Dispose();
+                throw;
+            }
+            finally
+            {
+                RenderTexture.active = oldTarget;
+                GL.sRGBWrite = oldSrgbWrite;
+                RestoreKeyword(RenderPassKeyword, renderPassEnabled);
+                RestoreKeyword(PackedNormalsKeyword, packedNormals);
+                foreach (var buffer in buffers)
+                    RenderTexture.ReleaseTemporary(buffer);
+            }
+        }
+
+        private static ImpostorLighting ClassifyLighting(IReadOnlyList<BakeMesh> meshes)
+        {
+            bool lit = false;
+            bool unlit = false;
+            foreach (var draw in meshes)
+            foreach (bool isUnlit in draw.UnlitSlots)
+            {
+                if (isUnlit) unlit = true;
+                else lit = true;
+                if (lit && unlit) return ImpostorLighting.Mixed;
             }
 
-            Shader.DisableKeyword("_RENDER_PASS_ENABLED");
-
-            RenderBufferFactory.Release(diffuseRT, normalsDepthRT);
-            ReleaseBuffers();
+            return unlit ? ImpostorLighting.Unlit : ImpostorLighting.Lit;
         }
 
-        /// <summary>
-        /// Initializes G-Buffer and output buffers for the bake session.
-        /// </summary>
-        private void InitializeBuffers(int frameResolution)
+        internal static RenderTexture Allocate(int size, GraphicsFormat format, int depthBits = 0)
         {
-            _cmd = new CommandBuffer { name = "BakeSnapShots" };
-            _textureProcessor = new ImpostorTextureProcessor(_cmd, _bakerMaterial);
-
-            _gBuffer = RenderBufferFactory.CreateGBuffer(frameResolution);
-            _outBuffer = RenderBufferFactory.CreateOutputBuffers(frameResolution);
+            if (size > SystemInfo.maxTextureSize ||
+                (format != GraphicsFormat.None && !SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Render)))
+                throw new InvalidOperationException($"Cannot render a {size}px impostor target in {format} on this device.");
+            var texture = RenderTexture.GetTemporary(size, size, depthBits, format);
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            return texture;
         }
 
-        /// <summary>
-        /// Releases all allocated buffers after bake session completes.
-        /// </summary>
-        private void ReleaseBuffers()
+        private static void Clear(RenderTexture texture)
         {
-            RenderBufferFactory.ReleaseBuffers(_outBuffer);
-            RenderBufferFactory.ReleaseBuffers(_gBuffer);
-            _cmd.Release();
-
-            _cmd = null;
-            _textureProcessor = null;
-            _gBuffer = null;
-            _outBuffer = null;
+            RenderTexture.active = texture;
+            GL.Clear(false, true, Color.clear);
         }
 
-        /// <summary>
-        /// Renders a single frame: sets up camera, renders to G-Buffer, and processes output.
-        /// </summary>
-        private void RenderFrame(ImpostorData data, int frameIndex, RenderTargetIdentifier[] mrt, RenderTexture diffuseRT, RenderTexture normalsDepthRT)
+        private static void RestoreKeyword(string keyword, bool wasEnabled)
         {
-            SnapshotData currentSnapshot = data.snapshotsData[frameIndex];
-
-            SetupCameraMatrices(data.boundsRadius, currentSnapshot);
-
-            _cmd.ClearBuffers(_outBuffer);
-            _cmd.SetAndClear(mrt, _gBuffer[(int)GBuffer.Depth]);
-            _cmd.DrawMeshes(UnityShaderPass.GBuffer, _renderers, _meshes, _materials);
-
-            Graphics.ExecuteCommandBuffer(_cmd);
-            _cmd.Clear();
-
-            ProcessGBufferToOutput(diffuseRT, normalsDepthRT);
+            if (wasEnabled) Shader.EnableKeyword(keyword);
+            else Shader.DisableKeyword(keyword);
         }
 
-        /// <summary>
-        /// Sets up orthographic camera matrices for the given snapshot.
-        /// </summary>
-        private void SetupCameraMatrices(float boundsRadius, SnapshotData snapshot)
+        internal static Matrix4x4 CaptureView(SnapshotData snapshot)
         {
-            Matrix4x4 orthoP = Matrix4x4.Ortho(-boundsRadius, boundsRadius, -boundsRadius, boundsRadius, 0f, boundsRadius * 2);
-            Matrix4x4 cameraV = Matrix4x4.Inverse(Matrix4x4.TRS(
-                snapshot.position,
-                Quaternion.LookRotation(snapshot.direction, Vector3.up),
-                new Vector3(1, 1, -1)
-            ));
-            _cmd.SetViewProjectionMatrices(cameraV, orthoP);
+            Vector3 up = Mathf.Abs(snapshot.direction.y) > 0.999f ? Vector3.forward : Vector3.up;
+            return Matrix4x4.TRS(snapshot.position, Quaternion.LookRotation(snapshot.direction, up),
+                new Vector3(1, 1, -1)).inverse;
         }
 
-        /// <summary>
-        /// Post-processes G-Buffer data: applies metallic correction, merges normals with depth, and dilates edges.
-        /// </summary>
-        private void ProcessGBufferToOutput(RenderTexture diffuseRT, RenderTexture normalsDepthRT)
+        private static void DrawFrame(CommandBuffer commands, ImpostorData data, SnapshotData snapshot,
+            IReadOnlyList<BakeMesh> meshes, RenderTargetIdentifier[] targets, RenderTexture depth,
+            RenderTexture unlitCoverage, RenderTargetBinding unlitTargets)
         {
-            // Copy emission channels
-            _textureProcessor.CopyChannel(_gBuffer[(int)GBuffer.Emission], _outBuffer[(int)OutputBuffer.Dilate], new Vector4(1, 0, 0, 0));
-            _textureProcessor.CopyChannel(_gBuffer[(int)GBuffer.Emission], _outBuffer[(int)OutputBuffer.Diffuse], new Vector4(0, 0, 0, 1));
+            float radius = data.Radius;
+            bool mixed = unlitCoverage != null;
+            if (mixed)
+            {
+                commands.SetRenderTarget(unlitCoverage);
+                commands.ClearRenderTarget(false, true, Color.clear);
+            }
+            commands.SetRenderTarget(targets, depth);
+            commands.SetViewport(new Rect(0, 0, data.FrameResolution, data.FrameResolution));
+            commands.ClearRenderTarget(true, true, Color.clear);
+            commands.SetViewProjectionMatrices(CaptureView(snapshot),
+                Matrix4x4.Ortho(-radius, radius, -radius, radius, 0f, radius * 2f));
 
-            // Metallic correction and normal-depth merge
-            _textureProcessor.MetallicCorrection(_gBuffer[(int)GBuffer.Albedo], _gBuffer[(int)GBuffer.Specular], diffuseRT);
-            _textureProcessor.MergeNormalDepth(_gBuffer[(int)GBuffer.Normals], _gBuffer[(int)GBuffer.Depth], normalsDepthRT);
+            DrawSubmeshes(commands, meshes, mixed ? false : (bool?)null);
+            if (mixed)
+            {
+                // URP's GBuffer passes use LEqual; drawing Unlit last gives it depth ties.
+                commands.SetRenderTarget(unlitTargets);
+                DrawSubmeshes(commands, meshes, true);
+            }
 
-            // Dilation
-            _textureProcessor.Dilate(_outBuffer[(int)OutputBuffer.Dilate], normalsDepthRT, _outBuffer[(int)OutputBuffer.NormalsDepth], new Vector4(1, 1, 1, 1), false);
-            _textureProcessor.Dilate(_outBuffer[(int)OutputBuffer.Dilate], diffuseRT, _outBuffer[(int)OutputBuffer.Diffuse], new Vector4(1, 1, 1, 0), true);
+            commands.SetInvertCulling(false);
+            Graphics.ExecuteCommandBuffer(commands);
+            commands.Clear();
         }
 
-        /// <summary>
-        /// Copies rendered frame from output buffer to the appropriate position in atlas textures.
-        /// </summary>
-        private void CopyFrameToAtlas(ImpostorData data, int frameIndex, RenderTexture albedoAtlasRT, RenderTexture normalAtlasRT)
+        private static void DrawSubmeshes(CommandBuffer commands, IReadOnlyList<BakeMesh> meshes, bool? unlit)
         {
-            int x = frameIndex % data.framesCount;
-            int y = frameIndex / data.framesCount;
-            x *= data.frameResolution;
-            y *= data.frameResolution;
-
-            _cmd.CopyTexture(
-                _outBuffer[(int)OutputBuffer.Diffuse], 0, 0, 0, 0,
-                data.frameResolution, data.frameResolution,
-                albedoAtlasRT, 0, 0, x, y
-            );
-            _cmd.CopyTexture(
-                _outBuffer[(int)OutputBuffer.NormalsDepth], 0, 0, 0, 0,
-                data.frameResolution, data.frameResolution,
-                normalAtlasRT, 0, 0, x, y
-            );
+            foreach (var draw in meshes)
+            {
+                commands.SetInvertCulling(draw.LocalToBake.determinant < 0f);
+                for (int i = 0; i < draw.Materials.Length; i++)
+                {
+                    if (!unlit.HasValue || draw.UnlitSlots[i] == unlit.Value)
+                        commands.DrawMesh(draw.Mesh, draw.LocalToBake, draw.Materials[i], i, draw.Passes[i]);
+                }
+            }
         }
     }
 }

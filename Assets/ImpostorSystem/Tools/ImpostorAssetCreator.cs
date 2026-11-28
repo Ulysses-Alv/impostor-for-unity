@@ -1,148 +1,144 @@
-#if UNITY_EDITOR
+using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace ImpostorPlugin
 {
-    /// <summary>
-    /// Creates impostor assets: textures, material, mesh.
-    /// Works only in Editor.
-    /// </summary>
-    public static class ImpostorAssetCreator
+    internal static class ImpostorAssetCreator
     {
-        private const string ImpostorShaderName = "Impostor/ImpostorURP";
-
-        /// <summary>
-        /// Creates all necessary assets for the impostor.
-        /// </summary>
-        public static GameObject CreateAssets(ImpostorData data, GameObject sourceObject, RenderTexture albedoAtlas, RenderTexture normalAtlas)
+        internal static bool IsValidDestination(string path)
         {
-            string savePath = PromptSavePath(sourceObject.name);
-            if (string.IsNullOrEmpty(savePath)) return null;
+            if (string.IsNullOrEmpty(path) || path.Contains('\\'))
+                return false;
+            if (path != "Assets" && !path.StartsWith("Assets/", StringComparison.Ordinal))
+                return false;
+            foreach (string segment in path.Split('/'))
+                if (segment is "" or "." or "..") return false;
+            return AssetDatabase.IsValidFolder(path);
+        }
 
-            string directory = Path.GetDirectoryName(savePath);
+        internal static GameObject CreateAssets(string sourceName, string directory, ImpostorData data,
+            BakedAtlases atlases, Shader runtimeShader)
+        {
+            string name = string.Join("_", sourceName.Split(Path.GetInvalidFileNameChars())).Trim() + "_Impostor";
+            string requestedPath = AssetDatabase.GenerateUniqueAssetPath($"{directory}/{name}");
+            string folderGuid = AssetDatabase.CreateFolder(directory, Path.GetFileName(requestedPath));
+            if (string.IsNullOrEmpty(folderGuid))
+                throw new IOException($"Can't create an impostor output folder inside '{directory}'.");
+            string folder = AssetDatabase.GUIDToAssetPath(folderGuid);
 
-            GameObject impostorObject = new GameObject($"{sourceObject.name}_Impostor");
-            impostorObject.transform.position = sourceObject.transform.position;
-            impostorObject.transform.rotation = sourceObject.transform.rotation;
-            impostorObject.transform.localScale = sourceObject.transform.localScale;
-
-            SetupMesh(impostorObject, data);
-
-            string albedoPath = SaveTexture(albedoAtlas, directory, $"{sourceObject.name}_ImpostorAlbedoMap");
-            string normalPath = SaveTexture(normalAtlas, directory, $"{sourceObject.name}_ImpostorNormalMap");
-
-            ConfigureTextureImport(albedoPath, data.atlasResolution);
-            ConfigureTextureImport(normalPath, data.atlasResolution);
-
-            var material = CreateMaterial(directory, sourceObject.name, data, albedoPath, normalPath);
-
-            var meshRenderer = impostorObject.GetComponent<MeshRenderer>();
-            if (meshRenderer != null)
+            Material material = null;
+            Mesh mesh = null;
+            GameObject temporary = null;
+            Scene preview = default;
+            bool complete = false;
+            try
             {
-                meshRenderer.sharedMaterial = material;
-            }
+                var albedo = SaveAtlas(atlases.Albedo, $"{folder}/{name}AlbedoMap.png", false);
+                var normals = SaveAtlas(atlases.NormalDepth, $"{folder}/{name}NormalMap.png", true);
 
-            AssetDatabase.SaveAssets();
-
-            return impostorObject;
-        }
-
-        private static string PromptSavePath(string defaultName)
-        {
-            return EditorUtility.SaveFilePanelInProject(
-                "Save Impostor Textures",
-                defaultName,
-                "",
-                "Select textures save location"
-            );
-        }
-
-        private static void SetupMesh(GameObject gameObject, ImpostorData data)
-        {
-            if (!gameObject.TryGetComponent<MeshRenderer>(out _))
-            {
-                gameObject.AddComponent<MeshRenderer>();
-            }
-
-            if (!gameObject.TryGetComponent<MeshFilter>(out var meshFilter))
-            {
-                meshFilter = gameObject.AddComponent<MeshFilter>();
-            }
-
-            meshFilter.sharedMesh = ImpostorMeshFactory.Create(data.boundsOffset, data.boundsRadius);
-        }
-
-        private static string SaveTexture(RenderTexture source, string directory, string textureName)
-        {
-            var texture = new Texture2D(source.width, source.height, TextureFormat.ARGB32, true, true);
-            texture.name = textureName;
-
-            Graphics.SetRenderTarget(source);
-            texture.ReadPixels(new Rect(0f, 0f, source.width, source.height), 0, 0);
-
-            string fullPath = $"{directory}/{textureName}.png";
-            byte[] bytes = texture.EncodeToPNG();
-            File.WriteAllBytes(fullPath, bytes);
-
-            Object.DestroyImmediate(texture);
-
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-
-            return fullPath;
-        }
-
-        private static void ConfigureTextureImport(string texturePath, int maxSize)
-        {
-            var importer = AssetImporter.GetAtPath(texturePath) as TextureImporter;
-            if (importer == null) return;
-
-            importer.textureType = TextureImporterType.Default;
-            importer.maxTextureSize = maxSize;
-            importer.alphaSource = TextureImporterAlphaSource.FromInput;
-            importer.alphaIsTransparency = false;
-            importer.sRGBTexture = false;
-            importer.SaveAndReimport();
-        }
-
-        private static Material CreateMaterial(string directory, string objectName, ImpostorData data, string albedoPath, string normalPath)
-        {
-            string materialName = $"{objectName}_ImpostorMaterial";
-            string materialPath = $"{directory}/{materialName}.asset";
-
-            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
-
-            if (material == null)
-            {
-                var shader = Shader.Find(ImpostorShaderName);
-                if (shader == null)
+                material = new Material(runtimeShader) { name = $"{name}Material" };
+                material.SetTexture("_ImpostorAlbedoMap", albedo);
+                material.SetTexture("_ImpostorNormalMap", normals);
+                if (atlases.Lighting == ImpostorLighting.Unlit)
                 {
-                    Debug.LogError($"[ImpostorAssetCreator] Shader '{ImpostorShaderName}' not found!");
-                    return null;
+                    material.EnableKeyword("_IMPOSTOR_UNLIT");
+                }
+                else if (atlases.Lighting == ImpostorLighting.Mixed)
+                {
+                    var mask = SaveAtlas(atlases.LightingMask, $"{folder}/{name}LightingMask.png", true, singleChannel: true);
+                    material.SetTexture("_ImpostorLightingMask", mask);
+                    material.EnableKeyword("_IMPOSTOR_MIXED_LIGHTING");
                 }
 
-                material = new Material(shader) { name = materialName };
-                AssetDatabase.CreateAsset(material, materialPath);
+                material.SetFloat("_ImpostorIsHalfSphere", data.IsHemisphere ? 1f : 0f);
+                material.SetKeyword(new UnityEngine.Rendering.LocalKeyword(runtimeShader, "_IMPOSTOR_USE_HEMI"),
+                    data.IsHemisphere);
+                material.SetFloat("_ImpostorFrames", data.FramesCount);
+                material.SetFloat("_ImpostorSize", data.Radius);
+                material.SetFloat("_DepthSize", data.Radius * 2f);
+                material.SetVector("_ImpostorOffset", data.Center);
+                AssetDatabase.CreateAsset(material, $"{folder}/{name}.mat");
+
+                mesh = ImpostorMeshFactory.Create(data.Center, data.Radius);
+                AssetDatabase.CreateAsset(mesh, $"{folder}/{name}Mesh.asset");
+
+                preview = EditorSceneManager.NewPreviewScene();
+                temporary = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+                SceneManager.MoveGameObjectToScene(temporary, preview);
+                temporary.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = temporary.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                if (atlases.Lighting == ImpostorLighting.Unlit)
+                {
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+                var prefab = PrefabUtility.SaveAsPrefabAsset(temporary, $"{folder}/{name}.prefab", out bool success);
+                if (!success || prefab == null)
+                    throw new IOException($"Couldn't save prefab in '{folder}'.");
+
+                complete = true;
+                return prefab;
+            }
+            finally
+            {
+                if (temporary != null) Object.DestroyImmediate(temporary);
+                if (preview.IsValid()) EditorSceneManager.ClosePreviewScene(preview);
+                if (mesh != null && !AssetDatabase.Contains(mesh)) Object.DestroyImmediate(mesh);
+                if (material != null && !AssetDatabase.Contains(material)) Object.DestroyImmediate(material);
+                if (!complete && !string.IsNullOrEmpty(folder) && !AssetDatabase.DeleteAsset(folder))
+                    Debug.LogWarning($"[Impostor] Could not remove the incomplete bake at '{folder}'.");
+            }
+        }
+
+        private static Texture2D SaveAtlas(RenderTexture source, string path, bool linear, bool singleChannel = false)
+        {
+            var oldTarget = RenderTexture.active;
+            var format = singleChannel ? TextureFormat.R8 : TextureFormat.RGBA32;
+            var image = new Texture2D(source.width, source.height, format, false, linear);
+            try
+            {
+                RenderTexture.active = source;
+                image.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
+                File.WriteAllBytes(path, image.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = oldTarget;
+                Object.DestroyImmediate(image);
             }
 
-            var albedoTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(albedoPath);
-            var normalTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            if (AssetImporter.GetAtPath(path) is not TextureImporter settings)
+                throw new IOException($"Can't import atlas at '{path}'.");
+            settings.textureType = singleChannel ? TextureImporterType.SingleChannel : TextureImporterType.Default;
+            if (singleChannel)
+            {
+                var channel = new TextureImporterSettings();
+                settings.ReadTextureSettings(channel);
+                channel.singleChannelComponent = TextureImporterSingleChannelComponent.Red;
+                settings.SetTextureSettings(channel);
+            }
+            settings.maxTextureSize = source.width;
+            settings.alphaSource = singleChannel ? TextureImporterAlphaSource.None : TextureImporterAlphaSource.FromInput;
+            settings.alphaIsTransparency = false;
+            settings.sRGBTexture = !linear;
+            settings.mipmapEnabled = false;
+            settings.npotScale = TextureImporterNPOTScale.None;
+            settings.filterMode = FilterMode.Bilinear;
+            settings.wrapMode = TextureWrapMode.Clamp;
+            settings.textureCompression = TextureImporterCompression.Uncompressed;
+            settings.SaveAndReimport();
 
-            material.SetTexture("_ImpostorAlbedoMap", albedoTexture);
-            material.SetTexture("_ImpostorNormalMap", normalTexture);
-            material.SetFloat("_ImpostorIsHalfSphere", data.isHalfSphere ? 1 : 0);
-            material.SetFloat("_ImpostorFrames", data.framesCount);
-            material.SetFloat("_ImpostorSize", data.boundsRadius);
-            material.SetFloat("_ShadowSize", data.boundsRadius);
-            material.SetFloat("_DepthSize", data.boundsRadius * 2.0f);
-            material.SetVector("_ImpostorOffset", data.boundsOffset);
-
-            EditorUtility.SetDirty(material);
-
-            return material;
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (texture == null || texture.width != source.width || texture.height != source.height)
+                throw new IOException($"Atlas '{path}' was not imported at the requested dimensions.");
+            return texture;
         }
     }
 }
-#endif

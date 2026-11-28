@@ -47,18 +47,6 @@ namespace ImpostorPlugin.Utils
         }
 
         /// <summary>
-        /// Validates and corrects frame count (must be even and >= 2).
-        /// </summary>
-        public static int GetValidFrameCount(int framesCount)
-        {
-            if (framesCount % 2 != 0)
-            {
-                framesCount--;
-            }
-            return Mathf.Max(2, framesCount);
-        }
-
-        /// <summary>
         /// Decodes hemispherical octahedral mapping coordinates to direction.
         /// </summary>
         private static Vector3 DecodeOctahedralHemiSphere(Vector2 coord)

@@ -57,7 +57,8 @@ namespace ImpostorPlugin
             };
 
             mesh.SetTriangles(triangles, 0);
-            mesh.bounds = new Bounds(Vector3.zero + boundsOffset, Vector3.one * boundsRadius * 2f);
+            // Enclose the corners even when the shader rotates the flat quad.
+            mesh.bounds = new Bounds(boundsOffset, Vector3.one * boundsRadius * (2f * Mathf.Sqrt(2f)));
             mesh.RecalculateTangents();
 
             return mesh;

@@ -2,54 +2,27 @@ using UnityEngine;
 
 namespace ImpostorPlugin
 {
-    /// <summary>
-    /// Contains all data required for impostor baking.
-    /// </summary>
-    public class ImpostorData
+    internal sealed class ImpostorData
     {
-        /// <summary>
-        /// Number of frames per atlas axis.
-        /// </summary>
-        public int framesCount;
+        internal const int ImageMargin = 4;
 
-        /// <summary>
-        /// Atlas resolution in pixels.
-        /// </summary>
-        public int atlasResolution;
+        internal readonly int AtlasResolution;
+        internal readonly int FramesCount;
+        internal readonly bool IsHemisphere;
+        internal readonly Vector3 Center;
+        internal readonly float Radius;
+        internal readonly SnapshotData[] Snapshots;
+        internal int FrameResolution => AtlasResolution / FramesCount;
 
-        /// <summary>
-        /// Single frame resolution (atlasResolution / framesCount).
-        /// </summary>
-        public int frameResolution;
-
-        /// <summary>
-        /// Padding around frame edges in pixels.
-        /// </summary>
-        public float framePadding;
-
-        /// <summary>
-        /// True for hemisphere, false for full sphere.
-        /// </summary>
-        public bool isHalfSphere;
-
-        /// <summary>
-        /// Object bounds (calculated automatically).
-        /// </summary>
-        public Bounds bounds;
-
-        /// <summary>
-        /// Bounds center offset.
-        /// </summary>
-        public Vector3 boundsOffset;
-
-        /// <summary>
-        /// Radius of the bounding sphere.
-        /// </summary>
-        public float boundsRadius;
-
-        /// <summary>
-        /// Array of snapshot data for each atlas frame.
-        /// </summary>
-        public SnapshotData[] snapshotsData;
+        internal ImpostorData(int resolution, int framesCount, bool hemisphere, Bounds bounds)
+        {
+            AtlasResolution = resolution;
+            FramesCount = framesCount;
+            IsHemisphere = hemisphere;
+            Center = bounds.center;
+            // A sphere enclosing the entire AABB keeps every orthographic view inside its tile.
+            Radius = bounds.extents.magnitude * FrameResolution / (FrameResolution - 2f * ImageMargin);
+            Snapshots = Utils.SnapshotTools.BuildSnapshots(FramesCount, Radius, Center, IsHemisphere);
+        }
     }
 }

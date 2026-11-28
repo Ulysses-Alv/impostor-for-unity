@@ -9,7 +9,7 @@ namespace ImpostorPlugin
     public struct SnapshotData
     {
         /// <summary>
-        /// Virtual camera position in world coordinates.
+        /// Virtual camera position in root-local bake coordinates.
         /// </summary>
         public Vector3 position;
 

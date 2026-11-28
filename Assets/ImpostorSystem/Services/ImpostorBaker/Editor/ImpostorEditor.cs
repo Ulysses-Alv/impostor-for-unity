@@ -1,102 +1,71 @@
+using System;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
 namespace ImpostorPlugin.Editor
 {
-    /// <summary>
-    /// Custom Editor for the Impostor component.
-    /// </summary>
     [CustomEditor(typeof(Impostor))]
-    public class ImpostorEditor : UnityEditor.Editor
+    internal sealed class ImpostorEditor : UnityEditor.Editor
     {
-        private SerializedProperty _atlasResolutionProp;
-        private SerializedProperty _framesCountProp;
-        private SerializedProperty _framePaddingProp;
-        private SerializedProperty _isHemiSphereProp;
-
-        private static readonly int[] AtlasResolutionOptions = { 512, 1024, 2048, 4096, 8192 };
-        private static readonly GUIContent[] AtlasResolutionLabels = 
-        {
-            new GUIContent("512"),
-            new GUIContent("1024"),
-            new GUIContent("2048"),
-            new GUIContent("4096"),
-            new GUIContent("8192")
-        };
-
-        private void OnEnable()
-        {
-            _atlasResolutionProp = serializedObject.FindProperty("_atlasResolution");
-            _framesCountProp = serializedObject.FindProperty("_framesCount");
-            _framePaddingProp = serializedObject.FindProperty("_framePadding");
-            _isHemiSphereProp = serializedObject.FindProperty("_isHemiSphere");
-        }
+        private static readonly int[] AtlasSizes = { 512, 1024, 2048, 4096 };
+        private static readonly string[] AtlasLabels = { "512", "1024", "2048", "4096" };
+        private string _error;
 
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
+            var atlas = serializedObject.FindProperty("_atlasResolution");
+            var frames = serializedObject.FindProperty("_framesCount");
+            int resolution = EditorGUILayout.IntPopup("Atlas Resolution", atlas.intValue, AtlasLabels, AtlasSizes);
+            if (resolution != atlas.intValue)
+                atlas.intValue = resolution;
 
-            DrawAtlasSettings();
-            EditorGUILayout.Space(5);
-            DrawBakingSettings();
-            EditorGUILayout.Space(10);
-            DrawBakeButton();
-
+            EditorGUILayout.PropertyField(frames, new GUIContent("Frames Count", "Views per atlas axis. Enter an even number from 4 to 16."));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_isHemiSphere"), new GUIContent("Hemisphere"));
             serializedObject.ApplyModifiedProperties();
-        }
 
-        private void DrawAtlasSettings()
-        {
-            int currentIndex = System.Array.IndexOf(AtlasResolutionOptions, _atlasResolutionProp.intValue);
-            if (currentIndex < 0) currentIndex = 2;
-            
-            int newIndex = EditorGUILayout.Popup(new GUIContent("Atlas Resolution"), currentIndex, AtlasResolutionLabels);
-            
-            if (newIndex != currentIndex)
+            if (!string.IsNullOrEmpty(_error))
+                EditorGUILayout.HelpBox(_error, MessageType.Error);
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                _atlasResolutionProp.intValue = AtlasResolutionOptions[newIndex];
-            }
-
-            EditorGUILayout.PropertyField(_framesCountProp, new GUIContent("Frames Count"));
-            
-            if (_framesCountProp.intValue < 2)
-            {
-                _framesCountProp.intValue = 2;
-            }
-            if (_framesCountProp.intValue % 2 != 0)
-            {
-                _framesCountProp.intValue--;
+                if (GUILayout.Button("Bake Impostor"))
+                    Bake((Impostor)target);
             }
         }
 
-        private void DrawBakingSettings()
+        private void Bake(Impostor source)
         {
-            EditorGUILayout.PropertyField(_framePaddingProp, new GUIContent("Frame Padding"));
-            EditorGUILayout.PropertyField(_isHemiSphereProp, new GUIContent("Hemisphere"));
-        }
+            _error = null;
+            string path = EditorUtility.OpenFolderPanel("Select impostor output folder inside Assets", Application.dataPath, "");
+            if (string.IsNullOrEmpty(path))
+                return;
 
-        private void DrawBakeButton()
-        {
-            var impostor = (Impostor)target;
-            
-            var originalColor = GUI.backgroundColor;
-            GUI.backgroundColor = new Color(0.4f, 0.8f, 0.4f);
-            
-            GUIStyle buttonStyle = new GUIStyle(GUI.skin.button)
+            try
             {
-                fontSize = 14,
-                fontStyle = FontStyle.Bold,
-                fixedHeight = 40
-            };
-            
-            if (GUILayout.Button("Bake Impostor", buttonStyle))
-            {
-                Undo.RecordObject(impostor, "Bake Impostor");
-                impostor.Bake();
-                EditorUtility.SetDirty(impostor);
+                string directory = Path.GetFullPath(path).Equals(Path.GetFullPath(Application.dataPath), StringComparison.OrdinalIgnoreCase)
+                    ? "Assets"
+                    : FileUtil.GetProjectRelativePath(path)?.Replace('\\', '/');
+                GameObject prefab = ImpostorBakeOrchestrator.Bake(source, directory, (frame, total) =>
+                    EditorUtility.DisplayCancelableProgressBar("Baking impostor", $"View {frame + 1} of {total}", (float)frame / total));
+
+                Selection.activeObject = prefab;
+                EditorGUIUtility.PingObject(prefab);
+                Debug.Log($"[Impostor] Created {AssetDatabase.GetAssetPath(prefab)}", prefab);
             }
-            
-            GUI.backgroundColor = originalColor;
+            catch (OperationCanceledException)
+            {
+                Debug.Log("[Impostor] Bake cancelled. No output was written.", source);
+            }
+            catch (Exception exception)
+            {
+                _error = exception.Message;
+                Debug.LogError($"[Impostor] {_error}", source);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
         }
     }
 }

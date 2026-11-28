@@ -5,20 +5,18 @@ Shader "Impostor/ImpostorURP"
         [Header(Impostor Maps)]
         [NoScaleOffset]_ImpostorAlbedoMap("Impostor Albedo (RGBA)", 2D) = "white" {}
         [NoScaleOffset]_ImpostorNormalMap("Impostor Normal (RGB) Depth (A)", 2D) = "gray" {}
+        [HideInInspector][NoScaleOffset]_ImpostorLightingMask("Unlit Coverage", 2D) = "black" {}
 
         [Header(Impostor Settings)]
         [Toggle(_IMPOSTOR_USE_HEMI)]_ImpostorIsHalfSphere("Impostor Is Half Sphere", Float) = 0
-        _ImpostorFrames("Impostor Frames", Float) = 12
+        _ImpostorFrames("Impostor Frames", Float) = 8
         _ImpostorSize("Impostor Size", Float) = 1
         _ImpostorOffset("Impostor Offset", Vector) = (0, 0, 0, 0)
-        _ImpostorBorderClamp("Impostor Border Clamp (px)", Range(0, 32)) = 2.0
-
-        _ImpostorShadowBias("Shadow Bias", Range(0, 2)) = 0.333
+        _ImpostorShadowBias("Shadow Bias (relative to size)", Range(0, 0.2)) = 0.02
         _ImpostorShadowView("Shadow View", Range(0, 1)) = 1
         _ImpostorForwardBias("Forward Bias", Range(0, 2)) = 0
 
-        _Parallax("Parallax", Range(-2, 2)) = -2
-        _TextureBias("Texture Bias (Mip bias)", Range(-2, 2)) = 0
+        _Parallax("Parallax", Range(-2, 2)) = -1
         _DepthSize("DepthSize", Float) = 1
 
         [Header(Material)]
@@ -39,7 +37,7 @@ Shader "Impostor/ImpostorURP"
             "IgnoreProjector"="True"
         }
 
-        Cull Back
+        Cull Off
         ZWrite On
         ZTest LEqual
         Offset 0, 0
@@ -53,6 +51,7 @@ Shader "Impostor/ImpostorURP"
         #include "ImpostorStructs.hlsl"
 
         #pragma shader_feature_local _IMPOSTOR_USE_HEMI
+        #pragma shader_feature_local_fragment _ _IMPOSTOR_UNLIT _IMPOSTOR_MIXED_LIGHTING
         
         #ifdef _IMPOSTOR_USE_HEMI
             #define IMPOSTOR_USE_HEMI
@@ -63,6 +62,8 @@ Shader "Impostor/ImpostorURP"
 
         TEXTURE2D(_ImpostorNormalMap);
         SAMPLER(sampler_ImpostorNormalMap);
+        TEXTURE2D(_ImpostorLightingMask);
+        SAMPLER(sampler_ImpostorLightingMask);
 
         float4 _ImpostorAlbedoMap_TexelSize;
         float4 _ImpostorNormalMap_TexelSize;
@@ -72,14 +73,12 @@ Shader "Impostor/ImpostorURP"
             float  _ImpostorFrames;
             float  _ImpostorSize;
             float  _ImpostorIsHalfSphere;
-            float  _ImpostorBorderClamp;
 
             float _AlphaClipp;
             float _Smoothness;
             float _Metallic;
 
             float _Parallax;
-            float _TextureBias;
             float _DepthSize;
             float _ImpostorShadowBias;
             float _ImpostorShadowView;
@@ -89,12 +88,10 @@ Shader "Impostor/ImpostorURP"
         ImpostorConfig SetupImpostorConfig()
         {
             ImpostorConfig cfg;
-            cfg.frames = _ImpostorFrames;
-            cfg.size = _ImpostorSize;
+            cfg.frames = max(4.0, _ImpostorFrames);
+            cfg.size = max(0.000001, _ImpostorSize);
             cfg.offset = _ImpostorOffset;
-            cfg.borderClamp = _ImpostorBorderClamp;
             cfg.parallax = _Parallax;
-            cfg.textureBias = _TextureBias;
             cfg.depthSize = _DepthSize;
             cfg.alphaClip = _AlphaClipp;
             cfg.metallic = _Metallic;
@@ -125,6 +122,7 @@ Shader "Impostor/ImpostorURP"
             #pragma fragment Frag
 
             #define SHADERPASS SHADERPASS_FORWARD
+            #define IMPOSTOR_FORWARD_COLOR 1
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
@@ -255,6 +253,15 @@ Shader "Impostor/ImpostorURP"
                     ClipPos, PositionWS, input.viewPos
                 );
 
+                outputDepth = ClipPos.z;
+                #if defined(_IMPOSTOR_UNLIT)
+                    return half4(io.Albedo, 1);
+                #endif
+                #if defined(_IMPOSTOR_MIXED_LIGHTING)
+                    if (io.UnlitFraction >= 0.99999)
+                        return half4(io.UnlitAlbedo, 1);
+                #endif
+
                 float3 BaseColor = io.Albedo;
                 float3 Normal = io.WorldNormal;
                 float3 Specular = io.Specular;
@@ -263,8 +270,6 @@ Shader "Impostor/ImpostorURP"
                 float3 Emission = io.Emission;
                 float Alpha = io.Alpha;
                 
-                float DeviceDepth = ClipPos.z;
-                            
                 ShadowCoord = TransformWorldToShadowCoord( PositionWS );
 
                 InputData inputData = (InputData)0;
@@ -312,8 +317,9 @@ Shader "Impostor/ImpostorURP"
                 surfaceData.clearCoatSmoothness = 1;
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
-
-                outputDepth = DeviceDepth;
+                #if defined(_IMPOSTOR_MIXED_LIGHTING)
+                    color.rgb = lerp(color.rgb, io.UnlitAlbedo, io.UnlitFraction);
+                #endif
 
                 return half4( color.rgb, OutputAlpha( color.a, 0 ) );
             }
@@ -436,7 +442,6 @@ Shader "Impostor/ImpostorURP"
             #pragma vertex Vert
             #pragma fragment Frag
 
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #pragma multi_compile _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             #define SHADERPASS SHADERPASS_SHADOWCASTER
@@ -478,16 +483,7 @@ Shader "Impostor/ImpostorURP"
                 ImpostorVertex(imp, cfg, input.positionOS.xyz, input.normalOS, input.tangentOS, o.viewPos);
 
                 float3 positionWS = TransformObjectToWorld( input.positionOS.xyz);
-                float3 normalWS = TransformObjectToWorldDir(input.normalOS);
-
-                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-                    float3 lightDirectionWS = normalize(_LightPosition - positionWS);
-                #else
-                    float3 lightDirectionWS = _LightDirection;
-                #endif
-
-                o.positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
-                o.positionCS = ApplyShadowClamping( o.positionCS);
+                o.positionCS = ApplyShadowClamping(TransformWorldToHClip(positionWS));
                 o.positionWS = positionWS;
 
                 o.uvGrid.xy = imp.uv;
