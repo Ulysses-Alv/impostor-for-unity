@@ -1,0 +1,54 @@
+.impostor-scroll {
+    flex-grow: 1;
+}
+
+.impostor-page {
+    padding: 12px;
+}
+
+.impostor-title {
+    font-size: 19px;
+    -unity-font-style: bold;
+    margin-bottom: 3px;
+}
+
+.impostor-section {
+    margin-top: 12px;
+    padding: 8px;
+    border-top-width: 1px;
+    border-top-color: rgba(128, 128, 128, 0.5);
+}
+
+.impostor-heading, .impostor-value {
+    -unity-font-style: bold;
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.impostor-note {
+    white-space: normal;
+    margin-bottom: 5px;
+}
+
+.impostor-folder-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.impostor-folder {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-left: 5px;
+}
+
+.impostor-action {
+    align-self: flex-start;
+    min-height: 24px;
+    margin-top: 3px;
+    margin-bottom: 4px;
+}
+
+.impostor-viewport {
+    min-height: 230px;
+    margin-top: 3px;
+}

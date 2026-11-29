@@ -40,28 +40,10 @@ namespace ImpostorPlugin
             {
                 var albedo = SaveAtlas(atlases.Albedo, $"{folder}/{name}AlbedoMap.png", false);
                 var normals = SaveAtlas(atlases.NormalDepth, $"{folder}/{name}NormalMap.png", true);
-
+                var mask = atlases.Lighting == ImpostorLighting.Mixed
+                    ? SaveAtlas(atlases.LightingMask, $"{folder}/{name}LightingMask.png", true, singleChannel: true) : null;
                 material = new Material(runtimeShader) { name = $"{name}Material" };
-                material.SetTexture("_ImpostorAlbedoMap", albedo);
-                material.SetTexture("_ImpostorNormalMap", normals);
-                if (atlases.Lighting == ImpostorLighting.Unlit)
-                {
-                    material.EnableKeyword("_IMPOSTOR_UNLIT");
-                }
-                else if (atlases.Lighting == ImpostorLighting.Mixed)
-                {
-                    var mask = SaveAtlas(atlases.LightingMask, $"{folder}/{name}LightingMask.png", true, singleChannel: true);
-                    material.SetTexture("_ImpostorLightingMask", mask);
-                    material.EnableKeyword("_IMPOSTOR_MIXED_LIGHTING");
-                }
-
-                material.SetFloat("_ImpostorIsHalfSphere", data.IsHemisphere ? 1f : 0f);
-                material.SetKeyword(new UnityEngine.Rendering.LocalKeyword(runtimeShader, "_IMPOSTOR_USE_HEMI"),
-                    data.IsHemisphere);
-                material.SetFloat("_ImpostorFrames", data.FramesCount);
-                material.SetFloat("_ImpostorSize", data.Radius);
-                material.SetFloat("_DepthSize", data.Radius * 2f);
-                material.SetVector("_ImpostorOffset", data.Center);
+                ConfigureMaterial(material, data, atlases.Lighting, albedo, normals, mask);
                 AssetDatabase.CreateAsset(material, $"{folder}/{name}.mat");
 
                 mesh = ImpostorMeshFactory.Create(data.Center, data.Radius);
@@ -70,14 +52,7 @@ namespace ImpostorPlugin
                 preview = EditorSceneManager.NewPreviewScene();
                 temporary = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
                 SceneManager.MoveGameObjectToScene(temporary, preview);
-                temporary.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = temporary.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                if (atlases.Lighting == ImpostorLighting.Unlit)
-                {
-                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    renderer.receiveShadows = false;
-                }
+                ConfigureRenderer(temporary, mesh, material, atlases.Lighting);
                 var prefab = PrefabUtility.SaveAsPrefabAsset(temporary, $"{folder}/{name}.prefab", out bool success);
                 if (!success || prefab == null)
                     throw new IOException($"Couldn't save prefab in '{folder}'.");
@@ -96,7 +71,41 @@ namespace ImpostorPlugin
             }
         }
 
-        private static Texture2D SaveAtlas(RenderTexture source, string path, bool linear, bool singleChannel = false)
+        internal static void ConfigureMaterial(Material material, ImpostorData data, ImpostorLighting lighting,
+            Texture albedo, Texture normals, Texture mask)
+        {
+            material.SetTexture("_ImpostorAlbedoMap", albedo);
+            material.SetTexture("_ImpostorNormalMap", normals);
+            if (lighting == ImpostorLighting.Unlit)
+                material.EnableKeyword("_IMPOSTOR_UNLIT");
+            else if (lighting == ImpostorLighting.Mixed)
+            {
+                material.SetTexture("_ImpostorLightingMask", mask);
+                material.EnableKeyword("_IMPOSTOR_MIXED_LIGHTING");
+            }
+
+            material.SetFloat("_ImpostorIsHalfSphere", data.IsHemisphere ? 1f : 0f);
+            material.SetKeyword(new UnityEngine.Rendering.LocalKeyword(material.shader, "_IMPOSTOR_USE_HEMI"),
+                data.IsHemisphere);
+            material.SetFloat("_ImpostorFrames", data.FramesCount);
+            material.SetFloat("_ImpostorSize", data.Radius);
+            material.SetFloat("_DepthSize", data.Radius * 2f);
+            material.SetVector("_ImpostorOffset", data.Center);
+        }
+
+        internal static void ConfigureRenderer(GameObject target, Mesh mesh, Material material, ImpostorLighting lighting)
+        {
+            target.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = target.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            if (lighting == ImpostorLighting.Unlit)
+            {
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+        }
+
+        internal static Texture2D ReadAtlas(RenderTexture source, bool linear, bool singleChannel = false)
         {
             var oldTarget = RenderTexture.active;
             var format = singleChannel ? TextureFormat.R8 : TextureFormat.RGBA32;
@@ -105,11 +114,28 @@ namespace ImpostorPlugin
             {
                 RenderTexture.active = source;
                 image.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
-                File.WriteAllBytes(path, image.EncodeToPNG());
+                return image;
+            }
+            catch
+            {
+                Object.DestroyImmediate(image);
+                throw;
             }
             finally
             {
                 RenderTexture.active = oldTarget;
+            }
+        }
+
+        private static Texture2D SaveAtlas(RenderTexture source, string path, bool linear, bool singleChannel = false)
+        {
+            var image = ReadAtlas(source, linear, singleChannel);
+            try
+            {
+                File.WriteAllBytes(path, image.EncodeToPNG());
+            }
+            finally
+            {
                 Object.DestroyImmediate(image);
             }
 

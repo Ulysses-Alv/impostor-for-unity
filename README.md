@@ -2,7 +2,7 @@
 
 Keep the original mesh up close. **Bake a static prop into a camera-facing prefab for its last LOD** when it gets small on screen. The baker captures the prop from multiple angles, so the impostor can change its view as the camera moves instead of showing the same flat image from every side.
 
-**0.1 · Unity 6.3 · URP 17.3 · Forward**
+**0.2 · Unity 6.3 · URP 17.3 · Forward**
 
 This is a Unity project you can open and try, not a UPM package yet.
 
@@ -20,16 +20,20 @@ Unity saves the generated scene and assets in a local `Assets/ImpostorVerificati
 
 ## Bake a prop
 
-1. Add the **Impostor** component to the prop's root. The baker uses active, enabled static `MeshRenderer`s. If the root already has an `LODGroup`, it captures only **LOD 0**.
-2. Start with **1024** atlas resolution and **8 frames per axis** (64 views). Leave **Hemisphere** off for full-sphere coverage. Turn it on only if the camera won't need to see the prop from below.
-3. Click **Bake Impostor** and pick a folder under `Assets`. Unity creates a new prefab, mesh and material, plus albedo/coverage and normal/depth atlases. Mixed Lit/Unlit props also get a lighting mask. The source prop and previous bakes stay unchanged.
-4. Put the generated prefab under the same root with local position and rotation set to zero and scale set to one. Create an `LODGroup` if needed: keep the original renderers in the nearer levels and assign the impostor's **MeshRenderer** to the last one. Try a **20%** screen-height threshold for the impostor and **2%** for culling, then adjust the transition in Game view.
+1. Select the prop's root in the scene Hierarchy and open **Tools → Impostor → Bake Impostor**. No component is required. Check the renderer list: if the root has an `LODGroup`, the baker captures only **LOD0**.
+2. Start with **Medium (balanced)**, a **1024 px** atlas and **8 views per axis** (64 captures). Use **Low Quality** to reduce texture memory, **High Quality** for more views and detail, or edit both settings directly. With Scene View **Gizmos** enabled, the dots show where capture happens. Use **View to highlight** to see one camera's direction and framing, and expand **Preview highlighted view** to see its captured albedo and coverage without writing any assets. Leave **Upper hemisphere only** off unless the object is never seen from below.
+3. Click **Generate Preview**, then drag to orbit and scroll to zoom. The preview uses a temporary **512 px** atlas and separate lighting. Check the silhouette and transitions here, not final sharpness or scene shadows. More views at the same atlas size leave fewer texels per view.
+4. Choose a folder under `Assets` and click **Bake Impostor**. Unity creates a new prefab, mesh and material, plus albedo/coverage and normal/depth atlases. Mixed Lit/Unlit props also get a lighting mask. Click **Show Prefab in Project** to locate the result without changing the source selection.
+
+**Estimated atlas memory** covers the final textures, not the preview or bake buffers. After a bake, **Saved PNG size** shows the actual disk size of the atlas files for that result.
+
+To use the result, put the prefab under the same root with identity local transform. Keep the original renderers in the nearer levels of the `LODGroup` and assign the impostor's **MeshRenderer** to the last one. Try a **20%** screen-height threshold for the impostor and **2%** for culling, then adjust in Game view. Existing objects with the `Impostor` component can still bake from their inspector.
 
 The tool bakes assets; **you choose where the LOD switches**. Judge the result at that distance, not with the camera pressed against the impostor.
 
 ## Compatibility
 
-- **Renderer:** URP **Forward** only. Forward+, Deferred, HDRP, and the Built-in pipeline are not supported in 0.1. Baking needs a graphics device; don't use `-nographics`.
+- **Renderer:** URP **Forward** only. Forward+, Deferred, HDRP, and the Built-in pipeline are not supported in 0.2. Baking needs a graphics device; don't use `-nographics`.
 - **Meshes:** static `MeshRenderer` + `MeshFilter` only. No skinned meshes, nested `LODGroup`s, or `MaterialPropertyBlock` overrides.
 - **Materials:** opaque **URP/Lit**, **URP/Simple Lit**, and **URP/Unlit** with depth writes enabled. Alpha clipping and mixed material slots are supported. Transparent materials are not.
 - **Lighting:** Lit surfaces respond to scene lights, but the bake doesn't preserve per-pixel metallic, smoothness, AO, or emission. Simple Lit highlights can differ. Unlit regions stay unlit and don't cast shadows; a mixed impostor can't cast a shadow from Lit geometry hidden behind an Unlit surface in the sampled view.
@@ -38,8 +42,8 @@ Atlases use bilinear filtering without mipmaps. If you're coming from the origin
 
 ## Development
 
-- Run `ImpostorBakeTests` and `ImpostorLightingTests` in the Unity Test Runner under **Edit Mode**, with a GPU. The 0.1 baseline passed **18 tests**, including capture bounds, alpha clipping, lighting, and prefab persistence.
-- The [roadmap](roadmap.md) covers what's next: baking from a dedicated editor window, in-scene previews, and UPM packaging.
+- Run `ImpostorBakeTests`, `ImpostorLightingTests`, and `ImpostorEditorWorkflowTests` in the Unity Test Runner under **Edit Mode**, with a GPU.
+- The [roadmap](roadmap.md) covers what's next: in-scene comparison, Prefab Mode, and UPM packaging.
 
 <details>
 <summary>Build the demo player on Windows</summary>

@@ -50,7 +50,19 @@ namespace ImpostorPlugin
         private const string PackedNormalsKeyword = "_GBUFFER_NORMALS_OCT";
 
         internal static BakedAtlases Bake(ImpostorData data, IReadOnlyList<BakeMesh> meshes, Material baker,
-            Func<int, int, bool> isCancelled)
+            Func<int, int, bool> isCancelled, int rasterSize) =>
+            RenderViews(data, meshes, baker, rasterSize, rasterSize / data.FramesCount, 0, data.Snapshots.Length, isCancelled);
+
+        internal static BakedAtlases CaptureTile(ImpostorData data, IReadOnlyList<BakeMesh> meshes, Material baker,
+            int tileSize, int viewIndex)
+        {
+            if ((uint)viewIndex >= (uint)data.Snapshots.Length)
+                throw new ArgumentOutOfRangeException(nameof(viewIndex));
+            return RenderViews(data, meshes, baker, tileSize, tileSize, viewIndex, 1, null);
+        }
+
+        private static BakedAtlases RenderViews(ImpostorData data, IReadOnlyList<BakeMesh> meshes, Material baker,
+            int rasterSize, int size, int firstView, int viewCount, Func<int, int, bool> isCancelled)
         {
             var oldTarget = RenderTexture.active;
             bool oldSrgbWrite = GL.sRGBWrite;
@@ -61,19 +73,19 @@ namespace ImpostorPlugin
 
             RenderTexture Reserve(GraphicsFormat format, int depthBits = 0)
             {
-                var texture = Allocate(data.FrameResolution, format, depthBits);
+                var texture = Allocate(size, format, depthBits);
                 buffers.Add(texture);
                 return texture;
             }
 
             try
             {
-                if (isCancelled?.Invoke(0, data.Snapshots.Length) == true)
+                if (isCancelled?.Invoke(0, viewCount) == true)
                     throw new OperationCanceledException();
 
                 var lighting = ClassifyLighting(meshes);
                 bool mixed = lighting == ImpostorLighting.Mixed;
-                atlases = new BakedAtlases(data.AtlasResolution, lighting);
+                atlases = new BakedAtlases(rasterSize, lighting);
                 Clear(atlases.Albedo);
                 Clear(atlases.NormalDepth);
                 if (mixed) Clear(atlases.LightingMask);
@@ -112,14 +124,13 @@ namespace ImpostorPlugin
                 Shader.DisableKeyword(RenderPassKeyword);
                 Shader.DisableKeyword(PackedNormalsKeyword);
                 using var commands = new CommandBuffer { name = "Impostor capture" };
-                int size = data.FrameResolution;
-                for (int index = 0; index < data.Snapshots.Length; index++)
+                for (int index = 0; index < viewCount; index++)
                 {
-                    if (index > 0 && isCancelled?.Invoke(index, data.Snapshots.Length) == true)
+                    if (index > 0 && isCancelled?.Invoke(index, viewCount) == true)
                         throw new OperationCanceledException();
 
                     GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
-                    DrawFrame(commands, data, data.Snapshots[index], meshes, targets, gDepth, unlitCoverage, unlitTargets);
+                    DrawFrame(commands, data, data.Snapshots[firstView + index], size, meshes, targets, gDepth, unlitCoverage, unlitTargets);
                     baker.SetTexture("_MainTex", gAlbedo);
                     Graphics.Blit(gAlbedo, packedColor, baker, 0);
                     GL.sRGBWrite = false;
@@ -157,7 +168,7 @@ namespace ImpostorPlugin
             }
         }
 
-        private static ImpostorLighting ClassifyLighting(IReadOnlyList<BakeMesh> meshes)
+        internal static ImpostorLighting ClassifyLighting(IReadOnlyList<BakeMesh> meshes)
         {
             bool lit = false;
             bool unlit = false;
@@ -202,11 +213,13 @@ namespace ImpostorPlugin
                 new Vector3(1, 1, -1)).inverse;
         }
 
-        private static void DrawFrame(CommandBuffer commands, ImpostorData data, SnapshotData snapshot,
+        internal static Matrix4x4 CaptureProjection(ImpostorData data) =>
+            Matrix4x4.Ortho(-data.Radius, data.Radius, -data.Radius, data.Radius, 0f, data.Radius * 2f);
+
+        private static void DrawFrame(CommandBuffer commands, ImpostorData data, SnapshotData snapshot, int rasterFrameSize,
             IReadOnlyList<BakeMesh> meshes, RenderTargetIdentifier[] targets, RenderTexture depth,
             RenderTexture unlitCoverage, RenderTargetBinding unlitTargets)
         {
-            float radius = data.Radius;
             bool mixed = unlitCoverage != null;
             if (mixed)
             {
@@ -214,10 +227,9 @@ namespace ImpostorPlugin
                 commands.ClearRenderTarget(false, true, Color.clear);
             }
             commands.SetRenderTarget(targets, depth);
-            commands.SetViewport(new Rect(0, 0, data.FrameResolution, data.FrameResolution));
+            commands.SetViewport(new Rect(0, 0, rasterFrameSize, rasterFrameSize));
             commands.ClearRenderTarget(true, true, Color.clear);
-            commands.SetViewProjectionMatrices(CaptureView(snapshot),
-                Matrix4x4.Ortho(-radius, radius, -radius, radius, 0f, radius * 2f));
+            commands.SetViewProjectionMatrices(CaptureView(snapshot), CaptureProjection(data));
 
             DrawSubmeshes(commands, meshes, mixed ? false : (bool?)null);
             if (mixed)

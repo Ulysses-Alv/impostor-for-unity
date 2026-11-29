@@ -44,14 +44,71 @@ namespace ImpostorPlugin
         internal const string BakerShader = "IMP/ImpostorBaker";
         internal const string RuntimeShader = "Impostor/ImpostorURP";
 
-        internal static GameObject Bake(Impostor source, string directory, Func<int, int, bool> isCancelled = null)
+        internal static GameObject Bake(Impostor source, string directory, Func<int, int, bool> isCancelled = null) =>
+            Bake(source != null ? source.gameObject : null, ImpostorBakeSettings.FromComponent(source), directory, isCancelled);
+
+        internal static GameObject Bake(GameObject source, ImpostorBakeSettings settings, string directory,
+            Func<int, int, bool> isCancelled = null)
         {
             if (!ImpostorAssetCreator.IsValidDestination(directory))
                 throw new ArgumentException("Choose an existing folder inside Assets.");
-            ValidatePipeline();
-            var (data, meshes) = Prepare(source);
+            var (data, meshes) = Prepare(source, settings);
+            return Capture(data, meshes, data.AtlasResolution, isCancelled,
+                (atlases, shader) => ImpostorAssetCreator.CreateAssets(source.name, directory, data, atlases, shader));
+        }
+
+        internal static ImpostorPreviewContent Preview(ImpostorData data, IReadOnlyList<BakeMesh> meshes,
+            Func<int, int, bool> isCancelled = null) =>
+            Capture(data, meshes, ImpostorPreviewContent.AtlasResolution, isCancelled,
+                (atlases, shader) => ImpostorPreviewContent.Create(data, atlases, shader));
+
+        internal static Texture2D PreviewCaptureView(ImpostorData data, IReadOnlyList<BakeMesh> meshes, int viewIndex) =>
+            Capture(data, meshes, Math.Min(data.FrameResolution, 256), null, (tile, _) =>
+            {
+                var image = ImpostorAssetCreator.ReadAtlas(tile.Albedo, linear: false);
+                try
+                {
+                    image.hideFlags = HideFlags.HideAndDontSave;
+                    image.wrapMode = TextureWrapMode.Clamp;
+                    image.filterMode = FilterMode.Point;
+                    image.Apply(updateMipmaps: false);
+                    return image;
+                }
+                catch
+                {
+                    Object.DestroyImmediate(image);
+                    throw;
+                }
+            }, viewIndex);
+
+        private static T Capture<T>(ImpostorData data, IReadOnlyList<BakeMesh> meshes, int rasterSize,
+            Func<int, int, bool> isCancelled, Func<BakedAtlases, Shader, T> finish, int? viewIndex = null)
+        {
+            var (runtimeShader, bakerShader) = ValidateCapture(meshes, rasterSize);
             string previousPipelineTag = Shader.globalRenderPipeline;
             Material baker = null;
+            try
+            {
+                Shader.globalRenderPipeline = UniversalRenderPipeline.k_ShaderTagName;
+                baker = new Material(bakerShader) { hideFlags = HideFlags.HideAndDontSave };
+                using var atlases = viewIndex is int index
+                    ? ImpostorAtlasRenderer.CaptureTile(data, meshes, baker, rasterSize, index)
+                    : ImpostorAtlasRenderer.Bake(data, meshes, baker, isCancelled, rasterSize);
+                return finish(atlases, runtimeShader);
+            }
+            finally
+            {
+                if (baker != null) Object.DestroyImmediate(baker);
+                Shader.globalRenderPipeline = previousPipelineTag;
+            }
+        }
+
+        internal static (Shader runtime, Shader baker) ValidateCapture(IReadOnlyList<BakeMesh> meshes, int atlasSize)
+        {
+            ValidatePipeline();
+            if (atlasSize > SystemInfo.maxTextureSize)
+                throw new InvalidOperationException($"This graphics device cannot render a {atlasSize}px atlas. Pick a smaller atlas.");
+            string previousPipelineTag = Shader.globalRenderPipeline;
             try
             {
                 // In batch mode Unity may not have selected URP's SubShaders via a camera render yet.
@@ -66,24 +123,23 @@ namespace ImpostorPlugin
                     }
                 }
 
-                var runtimeShader = FindShader(RuntimeShader);
-                baker = new Material(FindShader(BakerShader)) { hideFlags = HideFlags.HideAndDontSave };
-                using var atlases = ImpostorAtlasRenderer.Bake(data, meshes, baker, isCancelled);
-                return ImpostorAssetCreator.CreateAssets(source.name, directory, data, atlases, runtimeShader);
+                return (FindShader(RuntimeShader), FindShader(BakerShader));
             }
             finally
             {
-                if (baker != null) Object.DestroyImmediate(baker);
                 Shader.globalRenderPipeline = previousPipelineTag;
             }
         }
 
-        internal static (ImpostorData data, List<BakeMesh> meshes) Prepare(Impostor source)
+        internal static (ImpostorData data, List<BakeMesh> meshes) Prepare(Impostor source) =>
+            Prepare(source != null ? source.gameObject : null, ImpostorBakeSettings.FromComponent(source));
+
+        internal static (ImpostorData data, List<BakeMesh> meshes) Prepare(GameObject source, ImpostorBakeSettings settings)
         {
-            if (source == null || !source.gameObject.activeInHierarchy)
+            if (source == null || !source.activeInHierarchy)
                 throw new ArgumentException("Select an active source object.");
-            int resolution = source.AtlasResolution;
-            int frames = source.FramesCount;
+            int resolution = settings.AtlasResolution;
+            int frames = settings.FramesCount;
             if (resolution != 512 && resolution != 1024 && resolution != 2048 && resolution != 4096)
                 throw new ArgumentException("Choose an atlas size of 512, 1024, 2048 or 4096.");
             if (frames < 4 || frames > 16 || frames % 2 != 0 || resolution / frames < 32)
@@ -117,9 +173,10 @@ namespace ImpostorPlugin
                 if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy || !seen.Add(renderer))
                     continue;
 
-                string label = renderer.name;
                 if (renderer.transform != root && !renderer.transform.IsChildOf(root))
-                    throw new ArgumentException($"{label}: the LOD0 renderer must be under {source.name}.");
+                    throw new ArgumentException($"{renderer.name}: move the LOD0 renderer under {source.name} or remove it from LOD0.");
+                string label = renderer.transform == root ? source.name :
+                    $"{source.name}/{AnimationUtility.CalculateTransformPath(renderer.transform, root)}";
                 if (renderer is not MeshRenderer || !renderer.TryGetComponent<MeshFilter>(out var filter) ||
                     filter.sharedMesh == null || filter.sharedMesh.subMeshCount == 0 || filter.sharedMesh.vertexCount == 0)
                     throw new ArgumentException($"{label}: expected a static MeshRenderer with a non-empty MeshFilter.");
@@ -159,7 +216,7 @@ namespace ImpostorPlugin
             if (!(extent > 0.000001f) || float.IsInfinity(extent))
                 throw new ArgumentException($"{source.name}: source bounds are empty or invalid.");
 
-            return (new ImpostorData(resolution, frames, source.IsHemisphere, bounds), meshes);
+            return (new ImpostorData(resolution, frames, settings.IsHemisphere, bounds), meshes);
         }
 
         private static Shader FindShader(string name)

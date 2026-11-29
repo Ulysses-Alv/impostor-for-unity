@@ -136,7 +136,6 @@ void ImpostorSampler(inout ImpostorOutput o, ImpostorData imp, ImpostorConfig cf
     #endif
     o.Smoothness = cfg.smoothness;
     o.Metallic = cfg.metallic;
-    o.Specular = 0;
     o.Occlusion = 1;
     o.Emission = 0;
 

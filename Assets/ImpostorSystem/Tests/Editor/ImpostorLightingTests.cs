@@ -15,6 +15,7 @@ namespace ImpostorPlugin.Tests
         private const string MaskProperty = "_ImpostorLightingMask";
         private const string UnlitKeyword = "_IMPOSTOR_UNLIT";
         private const string MixedKeyword = "_IMPOSTOR_MIXED_LIGHTING";
+        private const string SpecularKeyword = "_SPECULAR_SETUP";
         private string _folder;
         private Scene _scene;
 
@@ -142,6 +143,46 @@ namespace ImpostorPlugin.Tests
             Assert.That(bright[litIndex].g - dark[litIndex].g, Is.GreaterThan(15));
             Assert.That(dark[unlitIndex].r, Is.GreaterThan(220));
             Assert.That(Mathf.Abs(bright[unlitIndex].r - dark[unlitIndex].r), Is.LessThanOrEqualTo(2));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SpecularWorkflowChangesTheLitResponseOnlyWhenEnabled(bool mixed)
+        {
+            // Keep both responses below the sRGB render target's clipping point.
+            var lit = Material(ImpostorBakeOrchestrator.SourceShader, new Color(0.15f, 0.4f, 0.15f), false);
+            var source = mixed
+                ? CreateSource(new[] { lit, Material(ImpostorBakeOrchestrator.UnlitShader, Color.magenta, false) },
+                    new[] { new Vector3(-1.25f, 0, 0), new Vector3(1.25f, 0, 0) })
+                : CreateSource(new[] { lit }, new[] { Vector3.zero });
+            var prefab = ImpostorBakeOrchestrator.Bake(source, _folder);
+            source.gameObject.SetActive(false);
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, _scene);
+            var material = instance.GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.That(material.HasProperty("_SpecColor"), Is.True);
+            Assert.That(material.GetFloat("_SpecularWorkflow"), Is.Zero);
+            Assert.That(material.IsKeywordEnabled(SpecularKeyword), Is.False);
+
+            var (camera, sun) = CameraAndSun();
+            sun.transform.rotation = Quaternion.LookRotation(new Vector3(0.7f, 0f, -1f));
+            int litIndex = PixelAt(camera, mixed ? new Vector3(-1.25f, 0, 0) : Vector3.zero);
+            material.SetFloat("_Smoothness", 0f);
+            Color32[] metallic = Render(camera, sun, 0.7f);
+
+            material.SetColor("_SpecColor", new Color(0.5f, 0.5f, 0.5f, 1f));
+            Color32[] metallicWithSpecColor = Render(camera, sun, 0.7f);
+            Assert.That(metallicWithSpecColor[litIndex], Is.EqualTo(metallic[litIndex]));
+
+            material.SetFloat("_SpecularWorkflow", 1f);
+            MaterialEditor.ApplyMaterialPropertyDrawers(material);
+            Assert.That(material.IsKeywordEnabled(SpecularKeyword), Is.True);
+            Color32[] specular = Render(camera, sun, 0.7f);
+            Assert.That(Mathf.Abs(metallic[litIndex].g - specular[litIndex].g), Is.GreaterThanOrEqualTo(5));
+            if (mixed)
+            {
+                int unlitIndex = PixelAt(camera, new Vector3(1.25f, 0, 0));
+                Assert.That(specular[unlitIndex], Is.EqualTo(metallic[unlitIndex]));
+            }
         }
 
         [Test]

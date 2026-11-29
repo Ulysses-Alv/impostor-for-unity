@@ -22,6 +22,8 @@ Shader "Impostor/ImpostorURP"
         [Header(Material)]
         _AlphaClipp("Alpha Cutoff", Range(0, 1)) = 0.5
         _Smoothness("Smoothness", Range(0, 1)) = 0.5
+        [Toggle(_SPECULAR_SETUP)]_SpecularWorkflow("Use Specular Workflow", Float) = 0
+        _SpecColor("Specular Color", Color) = (0.2, 0.2, 0.2, 1)
         _Metallic("Metallic", Range(0, 1)) = 0
 
         [HideInInspector][ToggleUI]_ZWrite("_ZWrite", Float) = 1
@@ -77,6 +79,7 @@ Shader "Impostor/ImpostorURP"
             float _AlphaClipp;
             float _Smoothness;
             float _Metallic;
+            float4 _SpecColor;
 
             float _Parallax;
             float _DepthSize;
@@ -120,6 +123,7 @@ Shader "Impostor/ImpostorURP"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma shader_feature_local_fragment _SPECULAR_SETUP
 
             #define SHADERPASS SHADERPASS_FORWARD
             #define IMPOSTOR_FORWARD_COLOR 1
@@ -264,7 +268,6 @@ Shader "Impostor/ImpostorURP"
 
                 float3 BaseColor = io.Albedo;
                 float3 Normal = io.WorldNormal;
-                float3 Specular = io.Specular;
                 float Smoothness = io.Smoothness;
                 float Occlusion = io.Occlusion;
                 float3 Emission = io.Emission;
@@ -307,7 +310,7 @@ Shader "Impostor/ImpostorURP"
                 SurfaceData surfaceData;
                 surfaceData.albedo              = BaseColor;
                 surfaceData.metallic            = saturate(_Metallic);
-                surfaceData.specular            = Specular;
+                surfaceData.specular            = _SpecColor.rgb;
                 surfaceData.smoothness          = saturate(Smoothness);
                 surfaceData.occlusion           = Occlusion;
                 surfaceData.emission            = Emission;

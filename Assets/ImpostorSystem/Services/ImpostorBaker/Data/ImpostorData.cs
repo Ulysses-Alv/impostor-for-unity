@@ -2,6 +2,23 @@ using UnityEngine;
 
 namespace ImpostorPlugin
 {
+    internal readonly struct ImpostorBakeSettings
+    {
+        internal readonly int AtlasResolution;
+        internal readonly int FramesCount;
+        internal readonly bool IsHemisphere;
+
+        internal ImpostorBakeSettings(int atlasResolution, int framesCount, bool isHemisphere)
+        {
+            AtlasResolution = atlasResolution;
+            FramesCount = framesCount;
+            IsHemisphere = isHemisphere;
+        }
+
+        internal static ImpostorBakeSettings FromComponent(Impostor source) => source == null ? default :
+            new ImpostorBakeSettings(source.AtlasResolution, source.FramesCount, source.IsHemisphere);
+    }
+
     internal sealed class ImpostorData
     {
         internal const int ImageMargin = 4;

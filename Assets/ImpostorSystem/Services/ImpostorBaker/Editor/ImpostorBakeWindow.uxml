@@ -1,0 +1,58 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="ImpostorBakeWindow.uss" />
+    <ui:ScrollView class="impostor-scroll" horizontal-scroller-visibility="Hidden">
+        <ui:VisualElement class="impostor-page">
+            <ui:Label text="Impostor Baker" class="impostor-title" />
+            <ui:Label text="Select in the Hierarchy, inspect the capture, then save a prefab." class="impostor-note" />
+
+            <ui:VisualElement class="impostor-section">
+                <ui:Label text="1. Source" class="impostor-heading" />
+                <ui:Label name="source" class="impostor-value" />
+                <ui:Label name="renderer-list" class="impostor-note" />
+                <ui:HelpBox name="source-issue" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="impostor-section">
+                <ui:Label text="2. Capture" class="impostor-heading" />
+                <ui:DropdownField name="quality-preset" label="Quality preset" tooltip="Set atlas resolution and views per axis together. You can still edit them individually." />
+                <ui:DropdownField name="atlas" label="Atlas resolution" tooltip="Width and height of the final texture atlas. A larger atlas increases texture memory and detail." />
+                <ui:DropdownField name="density" label="Views per axis" tooltip="The number of captures is this value squared." />
+                <ui:Toggle name="hemisphere" label="Upper hemisphere only" tooltip="Leave off for full-sphere coverage. Enable only if the object is never seen from below." />
+                <ui:Label name="stats" class="impostor-value" />
+                <ui:Label name="estimated-memory" class="impostor-note" tooltip="Final texture memory without mipmaps. A mixed Lit/Unlit prop adds a mask. Excludes the preview and bake buffers." />
+                <ui:Label text="More views improve angular coverage, but each view gets fewer texels at the same atlas size. Enable hemisphere only if the object is never seen from below." class="impostor-note" />
+                <ui:Toggle name="show-views" label="Show capture views" />
+                <ui:SliderInt name="capture-view" label="View to highlight" low-value="1" high-value="64" show-input-field="true" />
+                <ui:Label text="In Scene View, dots mark capture positions; the highlighted view shows its direction and framing. Turn on Scene View Gizmos to see them." class="impostor-note" />
+                <ui:Foldout name="highlighted-view-preview" text="Preview highlighted view" value="false">
+                    <ui:Label name="highlighted-view-caption" class="impostor-note" />
+                    <ui:HelpBox name="highlighted-view-issue" />
+                    <ui:Image name="highlighted-view-image" style="height: 176px;" />
+                </ui:Foldout>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="impostor-section">
+                <ui:Label text="3. Preview" class="impostor-heading" />
+                <ui:Button name="generate-preview" text="Generate Preview" class="impostor-action" />
+                <ui:Label text="Temporary 512 px atlas with isolated lighting. Use it to check silhouette and transitions, not final sharpness or scene shadows." class="impostor-note" />
+                <ui:Label name="preview-hint" text="Generate a preview to inspect the impostor." class="impostor-note" />
+                <ui:HelpBox name="preview-status" />
+                <ui:IMGUIContainer name="preview-viewport" class="impostor-viewport" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="impostor-section">
+                <ui:Label text="4. Output" class="impostor-heading" />
+                <ui:VisualElement class="impostor-folder-row">
+                    <ui:Button name="choose-folder" text="Choose Folder…" />
+                    <ui:Label name="output-folder" class="impostor-value impostor-folder" />
+                </ui:VisualElement>
+                <ui:HelpBox name="destination-issue" />
+                <ui:Button name="bake" text="Bake Impostor" class="impostor-action" />
+                <ui:HelpBox name="bake-status" />
+                <ui:Label name="result-path" class="impostor-note" />
+                <ui:Label name="saved-png-size" class="impostor-note" />
+                <ui:Button name="ping-prefab" text="Show Prefab in Project" class="impostor-action" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:ScrollView>
+</ui:UXML>

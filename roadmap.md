@@ -12,18 +12,19 @@ La base inicial de validación es **Unity 6.3, URP 17.3 y Windows (Direct3D 11)*
 
 **Criterio de salida:** el modelo de prueba se hornea sin el recorte conocido, el prefab sigue funcionando al reabrir el proyecto y se ve correctamente en una build de Windows con URP Forward.
 
-## 0.2 — Bake desde una ventana, sin componente
+## 0.2 — Ventana de bake, cámaras visibles y preview 3D
 
 - Crear una `EditorWindow` con UI Toolkit: UXML para la estructura y USS para los estilos. Desde la selección actual, mostrar qué renderers se van a capturar, qué ajustes están activos y dónde se va a guardar la salida.
-- Validar la selección antes de hornear. Si un renderer o material no es compatible, identificarlo y explicar qué lo bloquea.
+- Validar la selección antes de hornear. Si un renderer o material no es compatible, identificarlo y explicar cómo corregirlo. Mostrar cuántas vistas entran y cuántos texels útiles tiene cada una.
 - Separar la ventana, la configuración y la lógica de bake. La ventana usa el mismo baker que la 0.1; no duplica la captura ni el guardado.
+- **Scene View:** mostrar dónde se ubican las cámaras virtuales. Resaltar la vista elegida y mostrar su dirección y encuadre, sin crear cámaras en la escena ni hornear al cambiar los ajustes.
+- **Preview 3D:** generar a pedido un impostor temporal a 512 px con la misma geometría de captura. Orbitar y hacer zoom dentro de la ventana, con iluminación aislada y sin guardar assets.
 
-**Criterio de salida:** se puede hornear desde la ventana sin agregar `Impostor`, crear un objeto padre auxiliar ni alterar el modelo original.
+**Criterio de salida:** se puede inspeccionar la captura en la escena, girar el resultado temporal y hornear desde la ventana sin agregar `Impostor`, crear un objeto padre auxiliar ni alterar el modelo original.
 
-## 0.3 — Preview en Scene View y Prefab Mode
+## 0.3 — Comparación en Scene View y Prefab Mode
 
-- **Captura en vivo:** mostrar las posiciones y direcciones de las vistas, además del encuadre. Al cambiar de hemisferio a esfera completa, la distribución se actualiza sin hornear. La visualización usa las mismas posiciones y el mismo encuadre que el bake.
-- **Resultado bajo demanda:** un botón **Previsualizar** genera un impostor temporal a baja resolución. No se recalcula el bake por cada cambio de ajuste.
+- **Prefab Mode:** extender la inspección de captura y la previsualización de la 0.2 a la edición aislada de prefabs.
 - **Comparación A/B:** alternar entre el original y el impostor en el mismo lugar, sin mover la cámara ni cambiar la iluminación. Comparar a la distancia de uso del LOD para detectar recortes, pérdida de silueta, saltos entre vistas y diferencias de oclusión o sombras.
 - **Resolución en pantalla:** mostrar cuánto ocupa el objeto en píxeles y cuántos texels útiles tiene cada vista según el atlas configurado, sin confundirlo con la resolución del preview temporal. Así se puede decidir si conviene aumentar el atlas, reducir la cantidad de vistas o usar el impostor desde más lejos.
 

@@ -38,7 +38,6 @@ struct ImpostorOutput
     half3 Normal;
     half Smoothness;
     half Metallic;
-    half3 Specular;
     half Occlusion;
     half3 Emission;
     half3 WorldNormal;
