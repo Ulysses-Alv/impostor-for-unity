@@ -1,6 +1,6 @@
 {
     "name": "ImpostorSystem.Editor.Tests",
-    "references": ["ImposterSystem", "ImpostorSystem.Editor"],
+    "references": ["ImpostorSystem.Runtime", "ImpostorSystem.Editor"],
     "includePlatforms": ["Editor"],
     "optionalUnityReferences": ["TestAssemblies"]
 }

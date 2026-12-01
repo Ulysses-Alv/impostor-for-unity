@@ -1,9 +1,11 @@
 using UnityEngine;
+using UnityEngine.Scripting.APIUpdating;
 
 namespace ImpostorPlugin
 {
     /// <summary>Authoring settings. A baked prefab has no Impostor component.</summary>
     [DisallowMultipleComponent]
+    [MovedFrom(true, "ImpostorPlugin", "ImposterSystem", "Impostor")]
     public sealed class Impostor : MonoBehaviour
     {
         [SerializeField] private int _atlasResolution = 1024;

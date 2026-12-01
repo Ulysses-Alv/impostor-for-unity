@@ -1,5 +1,0 @@
-{
-    "name": "ImpostorSystem.Editor",
-    "references": ["ImposterSystem", "Unity.RenderPipelines.Universal.Runtime"],
-    "includePlatforms": ["Editor"]
-}

@@ -1,0 +1,11 @@
+{
+  "name": "com.ulyssesalv.impostor",
+  "displayName": "Impostor for Unity",
+  "version": "1.0.0",
+  "unity": "6000.3",
+  "description": "Bake static props into camera-facing, multi-view impostors for distant LODs in URP Forward.",
+  "license": "MIT",
+  "dependencies": {
+    "com.unity.render-pipelines.universal": "17.3.0"
+  }
+}

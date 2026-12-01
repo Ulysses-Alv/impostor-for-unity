@@ -2,7 +2,7 @@
 
 El objetivo es convertir el prototipo en un asset gratuito y modificable para Unity. El flujo final: seleccionás un objeto, configurás la captura, comparás el impostor con el original y guardás un prefab reutilizable. No tenés que agregar un script ni rearmar la jerarquía del modelo.
 
-La base inicial de validación es **Unity 6.3, URP 17.3 y Windows (Direct3D 11)**. **URP Forward** es el camino principal. Forward+ entra en la 1.0 con el nivel de soporte que se pueda documentar. HDRP, Built-in y los modos Deferred quedan fuera del alcance.
+La base de validación de la 1.0 es **Unity 6.3, URP 17.3 y Windows (Direct3D 11)**. **URP Forward** es el único camino soportado. Forward+, HDRP, Built-in y los modos Deferred quedan fuera del alcance.
 
 ## 0.1 — Bake confiable en el proyecto actual
 
@@ -22,7 +22,7 @@ La base inicial de validación es **Unity 6.3, URP 17.3 y Windows (Direct3D 11)*
 
 **Criterio de salida:** se puede inspeccionar la captura en la escena, girar el resultado temporal y hornear desde la ventana sin agregar `Impostor`, crear un objeto padre auxiliar ni alterar el modelo original.
 
-## 0.3 — Comparación en Scene View y Prefab Mode
+## Después de la 1.0 — Comparación en Scene View y Prefab Mode
 
 - **Prefab Mode:** extender la inspección de captura y la previsualización de la 0.2 a la edición aislada de prefabs.
 - **Comparación A/B:** alternar entre el original y el impostor en el mismo lugar, sin mover la cámara ni cambiar la iluminación. Comparar a la distancia de uso del LOD para detectar recortes, pérdida de silueta, saltos entre vistas y diferencias de oclusión o sombras.
@@ -33,14 +33,15 @@ La base inicial de validación es **Unity 6.3, URP 17.3 y Windows (Direct3D 11)*
 ## 1.0 — Asset gratuito listo para publicar
 
 - Pulir el flujo completo: estados vacíos, errores claros, progreso, cancelación y acceso al resultado. El primer bake tiene que poder hacerse siguiendo una guía corta.
-- Empaquetar por UPM. Incluir una escena de ejemplo, instrucciones de instalación, límites conocidos y una guía breve para extender la UI, la captura o el shader. Confirmar la licencia del código original y los avisos y permisos de redistribución antes de publicar.
+- Distribuir por UPM desde un tag de Git, con licencia MIT, instrucciones de instalación y límites conocidos. Mantener la demo en el repositorio sin obligar a importarla para usar el paquete.
 - **Forward:** validar instalación, bake, preview y renderizado del prefab en un proyecto limpio, incluido el Player de Windows.
-- **Medición de referencia:** comparar el mesh y el impostor en el Player con el mismo recorrido de cámara y ajustes de render. Registrar calidad visual y tiempo de GPU en milisegundos, junto con la escena y el hardware usados. No fijar una mejora universal como requisito de publicación.
-- **Forward+:** incluir la ruta de compatibilidad para el bake y el renderizado. La paridad con Forward y una validación completa no bloquean la publicación. Si el soporte queda limitado, documentar qué funciona y qué no; si no se probó, marcarlo explícitamente como **experimental, no validado**.
 
 **Criterio de salida:** otra persona puede instalar el paquete, hornear un modelo de ejemplo y usar el prefab generado en un proyecto URP Forward limpio. La documentación distingue lo validado de lo experimental.
 
 ## Exploración después de la 1.0 — sin compromiso de soporte
+
+- **Medición de referencia:** comparar en el Player el mesh y el impostor con el mismo recorrido y ajustes. Registrar calidad visual, tiempo de GPU, escena y hardware; no prometer una mejora universal.
+- **Forward+:** evaluar la captura y el renderizado por separado antes de declarar compatibilidad.
 
 - **XR:** si entra en alcance, probar primero el atlas horneado actual con reproyección por ojo. Validar la disparidad y el paralaje en un visor, a la distancia donde se usaría el impostor, sin introducir recaptura en runtime.
 - **Ray marching de profundidad:** ensayarlo como variante optativa solo si queda un artefacto reproducible a la distancia de uso. Conservar el shader actual como referencia y adoptar la variante solo si la mejora visual justifica el costo de GPU medido.

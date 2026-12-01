@@ -10,7 +10,6 @@ namespace ImpostorPlugin.Editor
 {
     internal sealed class ImpostorBakeWindow : EditorWindow
     {
-        private const string Layout = "Assets/ImpostorSystem/Services/ImpostorBaker/Editor/ImpostorBakeWindow.uxml";
         private static readonly string[] AtlasSizes = { "512", "1024", "2048", "4096" };
         private static readonly string[] ViewCounts = { "4", "6", "8", "10", "12", "14", "16" };
         private const string CustomQuality = "Custom";
@@ -86,10 +85,15 @@ namespace ImpostorPlugin.Editor
             _highlightedPreview?.Dispose();
             _highlightedPreview = null;
             root.Clear();
-            var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(Layout);
+            // Keep the UXML next to its window script so both can move without a fixed asset GUID.
+            var script = MonoScript.FromScriptableObject(this);
+            string scriptPath = script != null ? AssetDatabase.GetAssetPath(script) : null;
+            var layout = string.IsNullOrEmpty(scriptPath)
+                ? null
+                : AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(Path.ChangeExtension(scriptPath, ".uxml"));
             if (layout == null)
             {
-                root.Add(new HelpBox("The Impostor Baker UI could not be loaded. Restore its UXML asset.", HelpBoxMessageType.Error));
+                root.Add(new HelpBox("The Impostor Baker UI could not be loaded. Restore ImpostorBakeWindow.uxml next to its window script.", HelpBoxMessageType.Error));
                 return;
             }
             layout.CloneTree(root);
