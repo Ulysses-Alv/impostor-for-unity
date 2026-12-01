@@ -220,6 +220,18 @@ namespace ImpostorPlugin.Tests
             CollectionAssert.AreEquivalent(before, AssetDatabase.FindAssets(string.Empty, new[] { _folder }));
         }
 
+        [Test]
+        public void PreviewInputsDetectDirtyMaterialWithoutReplacingIt()
+        {
+            var (data, meshes) = ImpostorBakeOrchestrator.Prepare(_root, new ImpostorBakeSettings(512, 4, false));
+            var inputs = new ImpostorPreviewInputs(_root, data, meshes);
+            Assert.That(inputs.Matches(_root, data, meshes), Is.True);
+
+            EditorUtility.SetDirty(meshes[0].Materials[0]);
+
+            Assert.That(inputs.Matches(_root, data, meshes), Is.False);
+        }
+
         [UnityTest]
         public IEnumerator GeneratedWindowPreviewStaysAvailableUntilCaptureInputsChange()
         {

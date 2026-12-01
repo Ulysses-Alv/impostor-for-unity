@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Fix baker compilation on Unity 6.3 patches that lack the newer EntityId APIs.
+
 ## 1.0.0
 
 - Install Impostor directly into a Unity 6.3 project through Package Manager.

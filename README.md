@@ -2,7 +2,7 @@
 
 **Bake static props into camera-facing prefabs for their last LOD.** Keep the original mesh up close, then switch to an impostor at a distance. Unlike a single billboard, the impostor draws from multiple captured views as the camera moves.
 
-**v1.0.0 · Unity 6.3 LTS · URP 17.3 · Forward**
+**v1.0.1 · Unity 6.3 LTS · URP 17.3 · Forward**
 
 ## Installation
 
@@ -12,7 +12,7 @@ Install Impostor in your own Unity 6.3 URP project. Use the **Forward** renderin
 2. Click **+ → Install package from git URL…**. Paste the full URL below, including the version tag, and click **Install**.
 
    ```text
-   https://github.com/Ulysses-Alv/impostor-for-unity.git?path=/Packages/com.ulyssesalv.impostor#v1.0.0
+   https://github.com/Ulysses-Alv/impostor-for-unity.git?path=/Packages/com.ulyssesalv.impostor#v1.0.1
    ```
 
 3. Select a static prop in the Hierarchy and open **Tools → Impostor → Bake Impostor**. The baker should show its renderers. You don't need to clone the demo or add a component.

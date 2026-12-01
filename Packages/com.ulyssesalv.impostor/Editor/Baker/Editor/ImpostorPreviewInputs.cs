@@ -52,7 +52,7 @@ namespace ImpostorPlugin.Editor
                         return false;
             }
             foreach (var asset in _assetVersions)
-                if (asset.Key == null || EditorUtility.GetDirtyCount(asset.Key.GetEntityId()) != asset.Value) return false;
+                if (asset.Key == null || EditorUtility.GetDirtyCount(asset.Key) != asset.Value) return false;
             return true;
         }
 
@@ -66,7 +66,7 @@ namespace ImpostorPlugin.Editor
         private void Remember(Object asset)
         {
             if (asset == null || _assetVersions.ContainsKey(asset)) return;
-            _assetVersions.Add(asset, EditorUtility.GetDirtyCount(asset.GetEntityId()));
+            _assetVersions.Add(asset, EditorUtility.GetDirtyCount(asset));
             string path = AssetDatabase.GetAssetPath(asset);
             if (!string.IsNullOrEmpty(path) &&
                 (path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)) &&

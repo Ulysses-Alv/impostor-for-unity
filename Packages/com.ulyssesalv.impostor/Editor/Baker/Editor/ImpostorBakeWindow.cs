@@ -324,7 +324,14 @@ namespace ImpostorPlugin.Editor
                 if (kind == ObjectChangeKind.ChangeGameObjectOrComponentProperties)
                 {
                     stream.GetChangeGameObjectOrComponentPropertiesEvent(i, out var change);
-                    var changed = EditorUtility.EntityIdToObject(change.instanceId);
+#if UNITY_6000_4_OR_NEWER
+                    var changed = EditorUtility.EntityIdToObject(change.entityId);
+#else
+                    // Early Unity 6.3 patches don't expose EntityIdToObject.
+#pragma warning disable CS0618
+                    var changed = EditorUtility.InstanceIDToObject((int)change.instanceId);
+#pragma warning restore CS0618
+#endif
                     var transform = changed is GameObject go ? go.transform : (changed as Component)?.transform;
                     if (transform == null || (!transform.IsChildOf(_source.transform) && !_source.transform.IsChildOf(transform)))
                         continue;
