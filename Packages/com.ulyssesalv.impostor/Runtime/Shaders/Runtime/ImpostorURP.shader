@@ -16,6 +16,7 @@ Shader "Impostor/ImpostorURP"
         _ImpostorShadowView("Shadow View", Range(0, 1)) = 1
         _ImpostorForwardBias("Forward Bias", Range(0, 2)) = 0
 
+        [Toggle(_IMPOSTOR_NO_PARALLAX)]_ImpostorNoParallax("Disable Parallax", Float) = 0
         _Parallax("Parallax", Range(-2, 2)) = -1
         _DepthSize("DepthSize", Float) = 1
 
@@ -121,6 +122,7 @@ Shader "Impostor/ImpostorURP"
             ColorMask RGBA      
 
             HLSLPROGRAM
+            #pragma shader_feature_local _ _IMPOSTOR_NO_PARALLAX
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma shader_feature_local_fragment _SPECULAR_SETUP
@@ -341,6 +343,7 @@ Shader "Impostor/ImpostorURP"
             AlphaToMask Off
 
             HLSLPROGRAM
+            #pragma shader_feature_local _ _IMPOSTOR_NO_PARALLAX
             #pragma vertex Vert
             #pragma fragment Frag
 
@@ -442,6 +445,7 @@ Shader "Impostor/ImpostorURP"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
+            #pragma shader_feature_local _ _IMPOSTOR_NO_PARALLAX
             #pragma vertex Vert
             #pragma fragment Frag
 

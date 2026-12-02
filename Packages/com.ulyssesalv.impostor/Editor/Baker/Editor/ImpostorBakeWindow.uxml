@@ -17,6 +17,7 @@
                 <ui:DropdownField name="quality-preset" label="Quality preset" tooltip="Set atlas resolution and views per axis together. You can still edit them individually." />
                 <ui:DropdownField name="atlas" label="Atlas resolution" tooltip="Width and height of the final texture atlas. A larger atlas increases texture memory and detail." />
                 <ui:DropdownField name="density" label="Views per axis" tooltip="The number of captures is this value squared." />
+                <ui:Toggle name="disable-parallax" label="Disable parallax" tooltip="Skip parallax correction while retaining reconstructed depth. Does not change atlas capture." />
                 <ui:Toggle name="hemisphere" label="Upper hemisphere only" tooltip="Leave off for full-sphere coverage. Enable only if the object is never seen from below." />
                 <ui:Label name="stats" class="impostor-value" />
                 <ui:Label name="estimated-memory" class="impostor-note" tooltip="Final texture memory without mipmaps. A mixed Lit/Unlit prop adds a mask. Excludes the preview and bake buffers." />

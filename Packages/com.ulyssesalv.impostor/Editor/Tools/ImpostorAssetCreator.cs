@@ -87,10 +87,18 @@ namespace ImpostorPlugin
             material.SetFloat("_ImpostorIsHalfSphere", data.IsHemisphere ? 1f : 0f);
             material.SetKeyword(new UnityEngine.Rendering.LocalKeyword(material.shader, "_IMPOSTOR_USE_HEMI"),
                 data.IsHemisphere);
+            SetParallaxMode(material, data.DisableParallax);
             material.SetFloat("_ImpostorFrames", data.FramesCount);
             material.SetFloat("_ImpostorSize", data.Radius);
             material.SetFloat("_DepthSize", data.Radius * 2f);
             material.SetVector("_ImpostorOffset", data.Center);
+        }
+
+        internal static void SetParallaxMode(Material material, bool disableParallax)
+        {
+            material.SetFloat("_ImpostorNoParallax", disableParallax ? 1f : 0f);
+            material.SetKeyword(new UnityEngine.Rendering.LocalKeyword(material.shader, "_IMPOSTOR_NO_PARALLAX"),
+                disableParallax);
         }
 
         internal static void ConfigureRenderer(GameObject target, Mesh mesh, Material material, ImpostorLighting lighting)

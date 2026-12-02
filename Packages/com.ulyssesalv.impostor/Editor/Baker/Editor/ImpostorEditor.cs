@@ -23,6 +23,8 @@ namespace ImpostorPlugin.Editor
 
             EditorGUILayout.PropertyField(frames, new GUIContent("Frames Count", "Views per atlas axis. Enter an even number from 4 to 16."));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_isHemiSphere"), new GUIContent("Hemisphere"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_disableParallax"),
+                new GUIContent("Disable Parallax", "Skip parallax correction while retaining reconstructed depth."));
             serializedObject.ApplyModifiedProperties();
 
             if (!string.IsNullOrEmpty(_error))

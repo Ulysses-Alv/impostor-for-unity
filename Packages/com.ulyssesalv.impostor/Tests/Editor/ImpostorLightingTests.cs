@@ -185,17 +185,24 @@ namespace ImpostorPlugin.Tests
             }
         }
 
-        [Test]
-        public void MixedShadowCasterDoesNotProjectTheUnlitRegion()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MixedShadowCasterDoesNotProjectTheUnlitRegion(bool disableParallax)
         {
             var lit = Material(ImpostorBakeOrchestrator.SourceShader, Color.green, false);
             var unlit = Material(ImpostorBakeOrchestrator.UnlitShader, Color.magenta, false);
             var source = CreateSource(new[] { lit, unlit },
                 new[] { new Vector3(-1.25f, 0, 0), new Vector3(1.25f, 0, 0) });
+            var authoring = new SerializedObject(source);
+            authoring.FindProperty("_disableParallax").boolValue = disableParallax;
+            authoring.ApplyModifiedPropertiesWithoutUndo();
             var prefab = ImpostorBakeOrchestrator.Bake(source, _folder);
             source.gameObject.SetActive(false);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, _scene);
             var renderer = instance.GetComponent<MeshRenderer>();
+            var material = renderer.sharedMaterial;
+            Assert.That(material.IsKeywordEnabled("_IMPOSTOR_NO_PARALLAX"), Is.EqualTo(disableParallax));
+            Assert.That(material.GetFloat("_ImpostorNoParallax"), Is.EqualTo(disableParallax ? 1f : 0f));
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
             SceneManager.MoveGameObjectToScene(floor, _scene);
             floor.transform.position = new Vector3(0f, -1.25f, 0f);
@@ -212,6 +219,24 @@ namespace ImpostorPlugin.Tests
             sun.shadowNormalBias = 0.05f;
 
             var shadow = Render(camera, sun, 1.3f);
+            if (disableParallax)
+            {
+                material.SetFloat("_Parallax", 0f);
+                ImpostorAssetCreator.SetParallaxMode(material, false);
+                Assert.That(material.IsKeywordEnabled("_IMPOSTOR_NO_PARALLAX"), Is.False);
+                Assert.That(material.GetFloat("_ImpostorNoParallax"), Is.Zero);
+                var reference = Render(camera, sun, 1.3f);
+                int maxDifference = 0;
+                for (int i = 0; i < reference.Length; i++)
+                {
+                    maxDifference = Mathf.Max(maxDifference, Mathf.Abs(reference[i].r - shadow[i].r));
+                    maxDifference = Mathf.Max(maxDifference, Mathf.Abs(reference[i].g - shadow[i].g));
+                    maxDifference = Mathf.Max(maxDifference, Mathf.Abs(reference[i].b - shadow[i].b));
+                }
+                Assert.That(maxDifference, Is.LessThanOrEqualTo(2),
+                    "The optimized Mixed path should match zero parallax, including the shadow receiver.");
+                ImpostorAssetCreator.SetParallaxMode(material, true);
+            }
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             var noShadow = Render(camera, sun, 1.3f);
             int litChanges = 0;

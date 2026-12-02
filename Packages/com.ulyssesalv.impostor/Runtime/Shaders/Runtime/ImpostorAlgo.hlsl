@@ -12,10 +12,14 @@ float4 ProjectIntoFrame(float2 tile, ImpostorConfig cfg, float3 planePosition, f
 
     float invDiameter = 0.5 / cfg.size;
     float2 uv = float2(dot(planePosition, right), dot(planePosition, up)) * invDiameter + 0.5;
+#if defined(_IMPOSTOR_NO_PARALLAX)
+    return float4(uv, 0.0, 0.0);
+#else
     float2 correction = float2(dot(ray, right), dot(ray, up)) * (parallax / max(dot(ray, direction), 0.35));
     // Start at the candidate frame plane; its depth is relative to the same bake center.
     uv -= dot(planePosition, direction) * invDiameter * correction;
     return float4(uv, correction);
+#endif
 }
 
 void ImpostorVertex(inout ImpostorData imp, ImpostorConfig cfg, inout float3 positionOS,
@@ -53,9 +57,14 @@ void ImpostorVertex(inout ImpostorData imp, ImpostorConfig cfg, inout float3 pos
     float3 weights;
     FrameTriangle(imp.grid, cfg.frames, tile0, tile1, tile2, weights);
 
+#if defined(_IMPOSTOR_NO_PARALLAX)
+    float3 ray = 0;
+    float parallax = 0;
+#else
     float3 ray = ortho ? direction : normalize(centerToCamera - planePosition + direction * 1e-8);
     float distanceFade = ortho ? 1.0 : saturate(length(centerToCamera) / cfg.size - 1.0);
     float parallax = -cfg.parallax * 0.5 * distanceFade;
+#endif
     imp.frame0 = ProjectIntoFrame(tile0, cfg, planePosition, ray, parallax);
     imp.frame1 = ProjectIntoFrame(tile1, cfg, planePosition, ray, parallax);
     imp.frame2 = ProjectIntoFrame(tile2, cfg, planePosition, ray, parallax);
@@ -76,6 +85,11 @@ void ImpostorSampler(inout ImpostorOutput o, ImpostorData imp, ImpostorConfig cf
     float2 tile0, tile1, tile2;
     float3 weights;
     FrameTriangle(imp.grid, cfg.frames, tile0, tile1, tile2, weights);
+#if defined(_IMPOSTOR_NO_PARALLAX)
+    float2 uv0 = AtlasUV(tile0, imp.frame0.xy, cfg);
+    float2 uv1 = AtlasUV(tile1, imp.frame1.xy, cfg);
+    float2 uv2 = AtlasUV(tile2, imp.frame2.xy, cfg);
+#else
     float d0 = SAMPLE_TEXTURE2D_LOD(normalTex, normalSampler, AtlasUV(tile0, imp.frame0.xy, cfg), 0.0).a;
     float d1 = SAMPLE_TEXTURE2D_LOD(normalTex, normalSampler, AtlasUV(tile1, imp.frame1.xy, cfg), 0.0).a;
     float d2 = SAMPLE_TEXTURE2D_LOD(normalTex, normalSampler, AtlasUV(tile2, imp.frame2.xy, cfg), 0.0).a;
@@ -83,11 +97,17 @@ void ImpostorSampler(inout ImpostorOutput o, ImpostorData imp, ImpostorConfig cf
     float2 uv0 = AtlasUV(tile0, imp.frame0.xy + (d0 - 0.5) * imp.frame0.zw, cfg);
     float2 uv1 = AtlasUV(tile1, imp.frame1.xy + (d1 - 0.5) * imp.frame1.zw, cfg);
     float2 uv2 = AtlasUV(tile2, imp.frame2.xy + (d2 - 0.5) * imp.frame2.zw, cfg);
+#endif
     float4 c0 = SAMPLE_TEXTURE2D_LOD(albedoTex, albedoSampler, uv0, 0.0);
     float4 c1 = SAMPLE_TEXTURE2D_LOD(albedoTex, albedoSampler, uv1, 0.0);
     float4 c2 = SAMPLE_TEXTURE2D_LOD(albedoTex, albedoSampler, uv2, 0.0);
 
     float3 visibleWeights = weights * float3(c0.a, c1.a, c2.a);
+    // Forward coverage is independent of the lighting mask.
+    #if !defined(UNITY_PASS_SHADOWCASTER)
+        o.Alpha = dot(visibleWeights, float3(1, 1, 1));
+        clip(o.Alpha - cfg.alphaClip);
+    #endif
     #if defined(_IMPOSTOR_MIXED_LIGHTING) && (defined(IMPOSTOR_FORWARD_COLOR) || defined(UNITY_PASS_SHADOWCASTER))
         float3 unlitMask = float3(
             SAMPLE_TEXTURE2D_LOD(_ImpostorLightingMask, sampler_ImpostorLightingMask, uv0, 0.0).r,
@@ -106,8 +126,10 @@ void ImpostorSampler(inout ImpostorOutput o, ImpostorData imp, ImpostorConfig cf
         #endif
     #endif
 
-    o.Alpha = dot(visibleWeights, float3(1, 1, 1));
-    clip(o.Alpha - cfg.alphaClip);
+    #if defined(UNITY_PASS_SHADOWCASTER)
+        o.Alpha = dot(visibleWeights, float3(1, 1, 1));
+        clip(o.Alpha - cfg.alphaClip);
+    #endif
     visibleWeights /= max(0.00001, o.Alpha);
 
     float4 n0 = SAMPLE_TEXTURE2D_LOD(normalTex, normalSampler, uv0, 0.0);

@@ -23,6 +23,7 @@ namespace ImpostorPlugin.Editor
         [SerializeField] private int _atlasSize = 1024;
         [SerializeField] private int _viewsPerAxis = 8;
         [SerializeField] private bool _hemisphere;
+        [SerializeField] private bool _disableParallax;
         [SerializeField] private bool _showViews = true;
         [SerializeField] private string _folder = "Assets";
 
@@ -48,7 +49,7 @@ namespace ImpostorPlugin.Editor
         [MenuItem("Tools/Impostor/Bake Impostor")]
         private static void Open() => GetWindow<ImpostorBakeWindow>("Impostor Baker");
 
-        private ImpostorBakeSettings Settings => new(_atlasSize, _viewsPerAxis, _hemisphere);
+        private ImpostorBakeSettings Settings => new(_atlasSize, _viewsPerAxis, _hemisphere, _disableParallax);
 
         private void OnEnable()
         {
@@ -133,6 +134,14 @@ namespace ImpostorPlugin.Editor
             var hemisphere = root.Q<Toggle>("hemisphere");
             hemisphere.SetValueWithoutNotify(_hemisphere);
             hemisphere.RegisterValueChangedCallback(evt => { _hemisphere = evt.newValue; InspectSelection(); });
+            var disableParallax = root.Q<Toggle>("disable-parallax");
+            disableParallax.SetValueWithoutNotify(_disableParallax);
+            disableParallax.RegisterValueChangedCallback(evt =>
+            {
+                _disableParallax = evt.newValue;
+                _preview?.SetParallaxMode(_disableParallax);
+                _previewPanel.MarkDirtyRepaint();
+            });
             var show = root.Q<Toggle>("show-views");
             show.SetValueWithoutNotify(_showViews);
             show.RegisterValueChangedCallback(evt =>

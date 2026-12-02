@@ -14,6 +14,9 @@ namespace ImpostorPlugin.Editor
         private int _orbitControl;
 
         // Takes ownership of content even if configuring the viewport fails.
+        internal void SetParallaxMode(bool disableParallax) =>
+            ImpostorAssetCreator.SetParallaxMode(_content.Material, disableParallax);
+
         internal ImpostorPreviewViewport(ImpostorPreviewContent content)
         {
             _content = content;

@@ -216,7 +216,7 @@ namespace ImpostorPlugin
             if (!(extent > 0.000001f) || float.IsInfinity(extent))
                 throw new ArgumentException($"{source.name}: source bounds are empty or invalid.");
 
-            return (new ImpostorData(resolution, frames, settings.IsHemisphere, bounds), meshes);
+            return (new ImpostorData(resolution, frames, settings.IsHemisphere, bounds, settings.DisableParallax), meshes);
         }
 
         private static Shader FindShader(string name)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Add an opt-in **Disable Parallax** mode for generated impostor materials.
+  It skips three atlas reads while preserving three-view blending and
+  reconstructed depth. Existing bakes can toggle it without rebuilding atlases.
+
 ## 1.0.1
 
 - Fix baker compilation on Unity 6.3 patches that lack the newer EntityId APIs.

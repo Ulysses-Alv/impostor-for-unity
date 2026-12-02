@@ -12,6 +12,9 @@ namespace ImpostorPlugin
         [SerializeField] private int _framesCount = 8;
         [SerializeField] private bool _isHemiSphere;
 
+        [SerializeField] private bool _disableParallax;
+
+        public bool DisableParallax => _disableParallax;
         public int AtlasResolution => _atlasResolution;
         public int FramesCount => _framesCount;
         public bool IsHemisphere => _isHemiSphere;
